@@ -1,0 +1,2103 @@
+[
+  {
+    "lado": "hoje",
+    "custo": {
+      "avisos": [],
+      "memoria": [
+        {
+          "valor": "SIMPLES",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "1.00",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "custo bruto 1.00 (valor pago ao fornecedor)",
+            "§4.1 vendedor SIMPLES: nenhum crédito na compra (carga dentro do DAS)",
+            "custo líquido = 1.00 − 0.00 = 1.00"
+          ],
+          "creditos": [],
+          "override": false,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "1.00",
+          "custoLiquido": "1.00"
+        }
+      ],
+      "custoLiquido": "1.00",
+      "creditosTotal": "0.00",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "1.04",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "0.04",
+          "rotulo": "Tributo DAS (no preço)"
+        },
+        {
+          "valor": "1.04",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "0.04",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Comissão (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "0.00",
+      "totalNota": "1.04",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "0.00",
+      "precoEconomico": "1.04",
+      "receitaLiquida": "1.00",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "0.04",
+          "codigo": "DAS",
+          "aliquotaPct": "4,00"
+        }
+      ],
+      "tributosPorFora": [],
+      "margemSobreTotalPct": "0,00",
+      "totalTributosNoPreco": "0.04",
+      "totalTributosPorFora": "0.00",
+      "margemSobrePrecoEconomicoPct": "0,00"
+    },
+    "avisos": [],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "DAS",
+        "aliquotaPct": "4,00",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@1"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado hoje · vendedor SIMPLES",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "vendedor Simples: comprador credita o ICMS embutido no DAS = preço econômico × parcela de ICMS da faixa (LC 123 art. 23)",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.0136",
+          "rotulo": "Parcela de ICMS da faixa"
+        },
+        {
+          "valor": "0.01",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "0.01",
+      "custoCompradorLiquido": "1.03"
+    }
+  },
+  {
+    "ano": 2026,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [],
+      "memoria": [
+        {
+          "valor": "2026",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "SIMPLES por_fora",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "não",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "1.00",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 1.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 NÃO saem (vigentes no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 1.00 − 0.00 × repasse 1 = 1.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 1.00 × 0 (alíquota do ano 2026, injetada) = 0.00",
+            "custo bruto = base 1.00 + IBS/CBS 0.00 = 1.00",
+            "crédito IBSCBS 0.00 — §4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 1 = 0.00; PIS/COFINS vigentes = 0.00 + 0.00 — matriz §4.1 sobre o remanescente",
+            "§4.1 vendedor SIMPLES: nenhum crédito na compra (carga dentro do DAS)",
+            "custo líquido = 1.00 − 0.00 = 1.00"
+          ],
+          "creditos": [],
+          "override": false,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "1.00",
+          "custoLiquido": "1.00",
+          "baseEconomica": "1.00"
+        }
+      ],
+      "custoLiquido": "1.00",
+      "creditosTotal": "0.00",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "0.00"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "1.04",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "0.04",
+          "rotulo": "Tributo DAS (no preço)"
+        },
+        {
+          "valor": "1.04",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "0.04",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Comissão (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "0.00",
+      "totalNota": "1.04",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "0.00",
+      "precoEconomico": "1.04",
+      "receitaLiquida": "1.00",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "0.04",
+          "codigo": "DAS",
+          "aliquotaPct": "4,00"
+        }
+      ],
+      "tributosPorFora": [],
+      "margemSobreTotalPct": "0,00",
+      "totalTributosNoPreco": "0.04",
+      "totalTributosPorFora": "0.00",
+      "margemSobrePrecoEconomicoPct": "0,00"
+    },
+    "avisos": [
+      "ano-teste: IBS/CBS compensável — coluna equivale a HOJE"
+    ],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "DAS",
+        "aliquotaPct": "4,00",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@1"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor SIMPLES",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "sem tributo creditável nesta coluna → sem crédito",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "1.04",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "0.00",
+      "custoCompradorLiquido": "1.04"
+    }
+  },
+  {
+    "ano": 2027,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [],
+      "memoria": [
+        {
+          "valor": "2027",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "SIMPLES por_fora",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.085",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "1.09",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "1.09",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 1.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 1.00 − 0.00 × repasse 1 = 1.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 1.00 × 0.085 (alíquota do ano 2027, injetada) = 0.09",
+            "custo bruto = base 1.00 + IBS/CBS 0.09 = 1.09",
+            "crédito IBSCBS 0.09 — §4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 1 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "§4.1 vendedor SIMPLES: nenhum crédito na compra (carga dentro do DAS)",
+            "custo líquido = 1.09 − 0.09 = 1.00"
+          ],
+          "creditos": [
+            {
+              "regra": "§4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+              "valor": "0.09",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": false,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "1.09",
+          "custoLiquido": "1.00",
+          "baseEconomica": "1.00"
+        }
+      ],
+      "custoLiquido": "1.00",
+      "creditosTotal": "0.09",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "0.09"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Tributo DAS (no preço)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "1.12",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Comissão (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "0.00",
+      "totalNota": "1.12",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "0.00",
+      "precoEconomico": "1.03",
+      "receitaLiquida": "1.00",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "0.03",
+          "codigo": "DAS",
+          "aliquotaPct": "3,38"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "0.00",
+          "codigo": "IBS",
+          "aliquotaPct": "0,10"
+        },
+        {
+          "valor": "0.09",
+          "codigo": "CBS",
+          "aliquotaPct": "8,40"
+        }
+      ],
+      "margemSobreTotalPct": "0,00",
+      "totalTributosNoPreco": "0.03",
+      "totalTributosPorFora": "0.09",
+      "margemSobrePrecoEconomicoPct": "0,00"
+    },
+    "avisos": [],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "DAS",
+        "aliquotaPct": "3,38",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@2"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "0,10",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@2"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,40",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@2"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor SIMPLES",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "0.09",
+      "custoCompradorLiquido": "1.03"
+    }
+  },
+  {
+    "ano": 2028,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [],
+      "memoria": [
+        {
+          "valor": "2028",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "SIMPLES por_fora",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.085",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "1.09",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "1.09",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 1.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 1.00 − 0.00 × repasse 1 = 1.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 1.00 × 0.085 (alíquota do ano 2028, injetada) = 0.09",
+            "custo bruto = base 1.00 + IBS/CBS 0.09 = 1.09",
+            "crédito IBSCBS 0.09 — §4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 1 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "§4.1 vendedor SIMPLES: nenhum crédito na compra (carga dentro do DAS)",
+            "custo líquido = 1.09 − 0.09 = 1.00"
+          ],
+          "creditos": [
+            {
+              "regra": "§4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+              "valor": "0.09",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": false,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "1.09",
+          "custoLiquido": "1.00",
+          "baseEconomica": "1.00"
+        }
+      ],
+      "custoLiquido": "1.00",
+      "creditosTotal": "0.09",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "0.09"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Tributo DAS (no preço)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "1.12",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Comissão (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "0.00",
+      "totalNota": "1.12",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "0.00",
+      "precoEconomico": "1.03",
+      "receitaLiquida": "1.00",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "0.03",
+          "codigo": "DAS",
+          "aliquotaPct": "3,38"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "0.00",
+          "codigo": "IBS",
+          "aliquotaPct": "0,10"
+        },
+        {
+          "valor": "0.09",
+          "codigo": "CBS",
+          "aliquotaPct": "8,40"
+        }
+      ],
+      "margemSobreTotalPct": "0,00",
+      "totalTributosNoPreco": "0.03",
+      "totalTributosPorFora": "0.09",
+      "margemSobrePrecoEconomicoPct": "0,00"
+    },
+    "avisos": [],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "DAS",
+        "aliquotaPct": "3,38",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@2"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "0,10",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@2"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,40",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@2"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor SIMPLES",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "0.09",
+      "custoCompradorLiquido": "1.03"
+    }
+  },
+  {
+    "ano": 2029,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [],
+      "memoria": [
+        {
+          "valor": "2029",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "SIMPLES por_fora",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.1035",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0.1",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "1.10",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "0.10",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "0.10",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "1.10",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 1.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0.1 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 1.00 − 0.00 × repasse 1 = 1.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 1.00 × 0.1035 (alíquota do ano 2029, injetada) = 0.10",
+            "custo bruto = base 1.00 + IBS/CBS 0.10 = 1.10",
+            "crédito IBSCBS 0.10 — §4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 0.9 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "§4.1 vendedor SIMPLES: nenhum crédito na compra (carga dentro do DAS)",
+            "custo líquido = 1.10 − 0.10 = 1.00"
+          ],
+          "creditos": [
+            {
+              "regra": "§4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+              "valor": "0.10",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": false,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "1.10",
+          "custoLiquido": "1.00",
+          "baseEconomica": "1.00"
+        }
+      ],
+      "custoLiquido": "1.00",
+      "creditosTotal": "0.10",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "0.10"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Tributo DAS (no preço)"
+        },
+        {
+          "valor": "0.02",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "1.14",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "0.11",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Comissão (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "0.00",
+      "totalNota": "1.14",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "0.00",
+      "precoEconomico": "1.03",
+      "receitaLiquida": "1.00",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "0.03",
+          "codigo": "DAS",
+          "aliquotaPct": "3,244"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "0.02",
+          "codigo": "IBS",
+          "aliquotaPct": "1,85"
+        },
+        {
+          "valor": "0.09",
+          "codigo": "CBS",
+          "aliquotaPct": "8,50"
+        }
+      ],
+      "margemSobreTotalPct": "0,00",
+      "totalTributosNoPreco": "0.03",
+      "totalTributosPorFora": "0.11",
+      "margemSobrePrecoEconomicoPct": "0,00"
+    },
+    "avisos": [],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "DAS",
+        "aliquotaPct": "3,244",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@3"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "1,85",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@3"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@3"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor SIMPLES",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.11",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "0.11",
+      "custoCompradorLiquido": "1.03"
+    }
+  },
+  {
+    "ano": 2030,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [],
+      "memoria": [
+        {
+          "valor": "2030",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "SIMPLES por_fora",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.122",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0.2",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "1.12",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "0.12",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "0.12",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "1.12",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 1.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0.2 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 1.00 − 0.00 × repasse 1 = 1.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 1.00 × 0.122 (alíquota do ano 2030, injetada) = 0.12",
+            "custo bruto = base 1.00 + IBS/CBS 0.12 = 1.12",
+            "crédito IBSCBS 0.12 — §4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 0.8 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "§4.1 vendedor SIMPLES: nenhum crédito na compra (carga dentro do DAS)",
+            "custo líquido = 1.12 − 0.12 = 1.00"
+          ],
+          "creditos": [
+            {
+              "regra": "§4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+              "valor": "0.12",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": false,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "1.12",
+          "custoLiquido": "1.00",
+          "baseEconomica": "1.00"
+        }
+      ],
+      "custoLiquido": "1.00",
+      "creditosTotal": "0.12",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "0.12"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Tributo DAS (no preço)"
+        },
+        {
+          "valor": "0.04",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "1.16",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "0.13",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Comissão (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "0.00",
+      "totalNota": "1.16",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "0.00",
+      "precoEconomico": "1.03",
+      "receitaLiquida": "1.00",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "0.03",
+          "codigo": "DAS",
+          "aliquotaPct": "3,108"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "0.04",
+          "codigo": "IBS",
+          "aliquotaPct": "3,70"
+        },
+        {
+          "valor": "0.09",
+          "codigo": "CBS",
+          "aliquotaPct": "8,50"
+        }
+      ],
+      "margemSobreTotalPct": "0,00",
+      "totalTributosNoPreco": "0.03",
+      "totalTributosPorFora": "0.13",
+      "margemSobrePrecoEconomicoPct": "0,00"
+    },
+    "avisos": [],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "DAS",
+        "aliquotaPct": "3,108",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@4"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "3,70",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@4"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@4"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor SIMPLES",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.13",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "0.13",
+      "custoCompradorLiquido": "1.03"
+    }
+  },
+  {
+    "ano": 2031,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [],
+      "memoria": [
+        {
+          "valor": "2031",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "SIMPLES por_fora",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.1405",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0.3",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "1.14",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "0.14",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "0.14",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "1.14",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 1.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0.3 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 1.00 − 0.00 × repasse 1 = 1.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 1.00 × 0.1405 (alíquota do ano 2031, injetada) = 0.14",
+            "custo bruto = base 1.00 + IBS/CBS 0.14 = 1.14",
+            "crédito IBSCBS 0.14 — §4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 0.7 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "§4.1 vendedor SIMPLES: nenhum crédito na compra (carga dentro do DAS)",
+            "custo líquido = 1.14 − 0.14 = 1.00"
+          ],
+          "creditos": [
+            {
+              "regra": "§4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+              "valor": "0.14",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": false,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "1.14",
+          "custoLiquido": "1.00",
+          "baseEconomica": "1.00"
+        }
+      ],
+      "custoLiquido": "1.00",
+      "creditosTotal": "0.14",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "0.14"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Tributo DAS (no preço)"
+        },
+        {
+          "valor": "0.06",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "1.18",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "0.15",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Comissão (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "0.00",
+      "totalNota": "1.18",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "0.00",
+      "precoEconomico": "1.03",
+      "receitaLiquida": "1.00",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "0.03",
+          "codigo": "DAS",
+          "aliquotaPct": "2,972"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "0.06",
+          "codigo": "IBS",
+          "aliquotaPct": "5,55"
+        },
+        {
+          "valor": "0.09",
+          "codigo": "CBS",
+          "aliquotaPct": "8,50"
+        }
+      ],
+      "margemSobreTotalPct": "0,00",
+      "totalTributosNoPreco": "0.03",
+      "totalTributosPorFora": "0.15",
+      "margemSobrePrecoEconomicoPct": "0,00"
+    },
+    "avisos": [],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "DAS",
+        "aliquotaPct": "2,972",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@5"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "5,55",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@5"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@5"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor SIMPLES",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.15",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "0.15",
+      "custoCompradorLiquido": "1.03"
+    }
+  },
+  {
+    "ano": 2032,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [],
+      "memoria": [
+        {
+          "valor": "2032",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "SIMPLES por_fora",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.159",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0.4",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "1.16",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "0.16",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "0.16",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "1.16",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 1.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0.4 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 1.00 − 0.00 × repasse 1 = 1.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 1.00 × 0.159 (alíquota do ano 2032, injetada) = 0.16",
+            "custo bruto = base 1.00 + IBS/CBS 0.16 = 1.16",
+            "crédito IBSCBS 0.16 — §4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 0.6 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "§4.1 vendedor SIMPLES: nenhum crédito na compra (carga dentro do DAS)",
+            "custo líquido = 1.16 − 0.16 = 1.00"
+          ],
+          "creditos": [
+            {
+              "regra": "§4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+              "valor": "0.16",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": false,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "1.16",
+          "custoLiquido": "1.00",
+          "baseEconomica": "1.00"
+        }
+      ],
+      "custoLiquido": "1.00",
+      "creditosTotal": "0.16",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "0.16"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "1.03",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Tributo DAS (no preço)"
+        },
+        {
+          "valor": "0.08",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "1.19",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "0.03",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "0.17",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Comissão (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "0.00",
+      "totalNota": "1.19",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "0.00",
+      "precoEconomico": "1.03",
+      "receitaLiquida": "1.00",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "0.03",
+          "codigo": "DAS",
+          "aliquotaPct": "2,836"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "0.08",
+          "codigo": "IBS",
+          "aliquotaPct": "7,40"
+        },
+        {
+          "valor": "0.09",
+          "codigo": "CBS",
+          "aliquotaPct": "8,50"
+        }
+      ],
+      "margemSobreTotalPct": "0,00",
+      "totalTributosNoPreco": "0.03",
+      "totalTributosPorFora": "0.17",
+      "margemSobrePrecoEconomicoPct": "0,00"
+    },
+    "avisos": [],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "DAS",
+        "aliquotaPct": "2,836",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@6"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "7,40",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@6"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@6"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor SIMPLES",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.17",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "1.02",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "0.17",
+      "custoCompradorLiquido": "1.02"
+    }
+  },
+  {
+    "ano": 2033,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [],
+      "memoria": [
+        {
+          "valor": "2033",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "SIMPLES por_fora",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.27",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "1.27",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "0.27",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.27",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "1.27",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 1.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 1 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 1.00 − 0.00 × repasse 1 = 1.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 1.00 × 0.27 (alíquota do ano 2033, injetada) = 0.27",
+            "custo bruto = base 1.00 + IBS/CBS 0.27 = 1.27",
+            "crédito IBSCBS 0.27 — §4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+            "custo líquido = 1.27 − 0.27 = 1.00"
+          ],
+          "creditos": [
+            {
+              "regra": "§4.2 vendedor SIMPLES por fora: crédito cheio, como regular",
+              "valor": "0.27",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": false,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "1.27",
+          "custoLiquido": "1.00",
+          "baseEconomica": "1.00"
+        }
+      ],
+      "custoLiquido": "1.00",
+      "creditosTotal": "0.27",
+      "creditosPorTributo": {
+        "IBSCBS": "0.27"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "1.02",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "0.02",
+          "rotulo": "Tributo DAS (no preço)"
+        },
+        {
+          "valor": "0.19",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "0.09",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "1.30",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "0.02",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "0.28",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Comissão (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "1.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "0.00",
+      "totalNota": "1.30",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "0.00",
+      "precoEconomico": "1.02",
+      "receitaLiquida": "1.00",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "0.02",
+          "codigo": "DAS",
+          "aliquotaPct": "2,02"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "0.19",
+          "codigo": "IBS",
+          "aliquotaPct": "18,50"
+        },
+        {
+          "valor": "0.09",
+          "codigo": "CBS",
+          "aliquotaPct": "8,50"
+        }
+      ],
+      "margemSobreTotalPct": "0,00",
+      "totalTributosNoPreco": "0.02",
+      "totalTributosPorFora": "0.28",
+      "margemSobrePrecoEconomicoPct": "0,00"
+    },
+    "avisos": [],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "DAS",
+        "aliquotaPct": "2,02",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@7"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "18,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@7"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@7"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor SIMPLES",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.28",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "1.02",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "0.28",
+      "custoCompradorLiquido": "1.02"
+    }
+  }
+]

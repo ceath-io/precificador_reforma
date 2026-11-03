@@ -1,0 +1,877 @@
+// ORQUESTRADOR DE COLUNAS — HOJE | anos da reforma (spec v2 §5/§6, fatias 1a comércio + 2a indústria §13 +
+// 3a serviço §14; AC-101..AC-110, AC-201..AC-206, AC-301..AC-305).
+// PURO/determinístico: TODO o I/O chega por `ProvedoresColunas` (regras do catálogo por data, alíquota IBS/CBS
+// por ano da Calculadora oficial, PIS/COFINS do regime, alíquotas do Simples) — sem Supabase/fetch/Date.
+// Dinheiro em Money, frações em Rate (ADR-PT-006); nenhuma alíquota de produção hard-coded (REQ-010).
+//
+// Por coluna: resolve as regras do catálogo na data (HOJE = estrutura do set vigente em 2026, §8), injeta as
+// alíquotas dinâmicas por código dos seeds 0323/0325/0327 — 'ICMS' (saída, fonte input; 0 quando o regime do
+// item prevalente é st/isento), 'PISCOFINS' (soma pis+cofins do parameter_set do regime — fonte única §8; 0
+// quando monofásico), 'DAS' (motor simples.ts), 'IBS'/'CBS' (Calculadora, separados), 'IPI' (saída do
+// industrial por fora, só ≤2026 nos sets INDUSTRIA — §13.3), 'IS' (Imposto Seletivo ≥2027; 0 = não sujeito →
+// linha filtrada) e 'ISS' (saída do prestador, INCLUDED nos sets SERVICO até 2032 — §14.3; a rampa 2029-2032
+// é o fatorVigencia do catálogo) — monta os EspecTributo, calcula o custo líquido (§4/§13.2/§14.2 — naturezas
+// do caso injetadas no vendedor), forma o preço no objetivo (§5.4) e o custo do comprador (§5.5), e devolve
+// as regras/alíquotas usadas p/ auditoria (NFR-002).
+//
+// Regras desta camada:
+//   • Regime do item PREVALENTE (§5.2 último bullet): entre as linhas `mercadoria_revenda`, vence o regimeItem
+//     de maior Σ valorBruto; mistura → aviso. st → ICMS de saída 0; isento → ICMS 0; monofasico → PISCOFINS 0.
+//   • `tributo_nao_reformado` → EspecTributo INCLUDED/NAO_RECUPERAVEL 'NAO_REFORMADO:<descricao>' com a
+//     alíquota do caso, IDÊNTICO em todas as colunas (BR-103).
+//   • Saída do industrial (§13.3): linha IPI por fora (≤2026) e IS (≥2027) vêm da ESTRUTURA dos sets INDUSTRIA
+//     com alíquota do caso (`ipiSaida`/`isRate`); linha OUTSIDE 'input' com alíquota efetiva 0 é filtrada
+//     (não incide — sem componente 0,00 de ruído); IS>0 → aviso da base simplificada (não compõe base IBS/CBS).
+//   • SIMPLES: por_dentro preserva a carga do DAS e REMOVE IBS/CBS do preço (LC 214 art. 41; o comprador B2B
+//     credita só a fração embutida); por_fora reduz o DAS pelas parcelas que saem — PIS+COFINS+IPI (2027+;
+//     IPI só no Anexo II, corte seco §13.3), ICMS × (1 − fracaoIcmsVigente(ano)) e ISS × (1 −
+//     fracaoIssVigente(ano)) (§14.3: gradual ADCT 129, Anexos III/IV/V) — e mantém IBS/CBS por fora.
+//     Anexo IV: aviso estrutural — a CPP recolhida FORA do DAS não entra no preço (v1, §14.3).
+//     Sublimite excedido (LC 123 art. 13-A): o tributo que sai do DAS depende do EIXO do caso — ICMS na
+//     revenda/fabricação, ISS na prestação (a repartição da 6ª faixa dos Anexos III/IV/V zera a parcela de
+//     ISS: sem a linha sintética o ISS municipal não voltaria em lugar NENHUM). Linha INCLUDED sintética na
+//     estrutura de HOJE/2026 e, em 2027–2032 (A5), com alíquota × fracaoIcmsVigente / fracaoIssVigente
+//     (pleno 2027–28; ×0,9..0,6 depois; nada em 2033) + aviso do eixo.
+//   • SIMPLES com item prevalente ST/monofásico (A6 — segregação de receitas, LC 123 art. 18 §4-A): as
+//     parcelas segregadas saem do DAS EFETIVO em TODAS as colunas (inclusive HOJE) — st zera a parcela de
+//     ICMS, monofásico as de PIS/COFINS — ANTES de qualquer conta (dasPorFora/comprador usam as parcelas já
+//     segregadas: nunca subtrair a mesma parcela 2×). Aviso de caso quando ativa. NO EIXO SERVIÇO a
+//     segregação (e o regime do item em geral) NÃO alcança a saída: receita de serviço não é ST nem
+//     monofásica — o item marcado é da COMPRA (§14.2). Aviso quando o usuário marcou st/monofásico.
+//   • ICMS/ISS de saída nos anos 2029-2032: o `fatorVigencia` do catálogo JÁ reduz a alíquota — NUNCA aplicar
+//     `fracaoIcmsVigente`/`fracaoIssVigente` por cima (§8/§14.3). No CUSTO a fração entra por
+//     `fracaoIcmsQueSai = 1 − fracaoIcmsVigente` (ISS destacado em compra não credita — cumulativo, §14.2).
+//   • 2026 (`novoCompensavel`): NUNCA consulta a Calculadora (AC-110) — estrutura de HOJE (set vigente em
+//     2026), custo da reforma com tudo zerado (nada sai, IBS/CBS 0) e créditos VELHOS integrais (A1, matriz
+//     §4.1) ⇒ custo, preço e crédito do comprador IDÊNTICOS aos de HOJE; o aviso de ano-teste diz isso.
+//   • Cada ano roda em try/catch: falha (ex.: Calculadora indisponível) vira ColunaErro com motivo — nunca
+//     estimativa silenciosa e nunca derruba os demais anos (AC-110). HOJE não é blindada: erro propaga.
+//   • `ResultadoColunas.avisos` = união sem duplicatas dos avisos de caso (repasse ≠ 1, overrides, Simples por
+//     dentro, regimes de item mistos, sublimite, piso 0); o aviso de ano-teste (2026) fica só na coluna.
+
+import { AliquotaNaoFixadaError } from '../aliquotas-nominais'
+import { Money, Rate, RATE_SCALE, divRound, sumMoney } from '../money'
+import { montarEspecTributos, type RegraTributo } from '../preco-catalogo'
+import type { EspecTributo, PassoMemoria } from '../preco-engine'
+import { ANOS_TRANSICAO, fracaoIcmsVigente, fracaoIssVigente, novoCompensavel, pisCofinsVigente } from '../reforma-transicao'
+import { custoLiquidoHoje, custoLiquidoReforma } from './custo-liquido'
+import {
+  casoDaParcela,
+  componentesDaParcela,
+  ehMistoDeFato,
+  exigeEnquadramentoMisto,
+  parcelasOrdenadas,
+  pesosDeRateio,
+  somarColunas,
+  temItensDeOrcamento,
+} from './mistas'
+import { custoCompradorOperacao, precificarOperacao, type ContextoComprador } from './precificar'
+import {
+  ehColunaErro,
+  type AliquotasIbsCbs,
+  type AliquotasSimplesPrecificacao,
+  type CasoPrecificacao,
+  type ColunaAno,
+  type ColunaResultado,
+  type Componente,
+  type ContextoSimples,
+  type ContextoVendedor,
+  type Lado,
+  type Natureza,
+  type Parcela,
+  type ProvedoresColunas,
+  type RegimeItem,
+  type ResultadoColunas,
+  type ResultadoCustoLiquido,
+  type ResultadoParcela,
+} from './tipos'
+
+const RATE_UNIT = BigInt(10) ** RATE_SCALE // 1,0 em escala 10
+
+/** Versão do motor desta fatia — gravada em `precificacao_resultados.engine_version` pela camada de run.
+ *  S4 (§15): bump 3a→4a — o `enquadramento_misto` entrou no registro do caso, então o `input_hash` mudou para
+ *  TODO caso (inclusive os puros) e os snapshots anteriores precisam ficar distinguíveis; os antigos seguem
+ *  rotulados 'preco-operacao-1a'/'preco-operacao-2a'/'preco-operacao-3a' no banco.
+ *
+ *  5b (§17.8): bump 4a→5b, e a razão aqui é DIFERENTE das anteriores. Nas outras o gatilho foi o
+ *  `input_hash` mudar — o próprio hash já separava os mundos. Aqui o hash NÃO muda: o que mudou foi o
+ *  SIGNIFICADO do resultado. Sob 4a, 2027+ vinha da alíquota que a Calculadora oficial arbitrava; sob
+ *  5b, 2027-2028 vêm da PREMISSA DO ESCRITÓRIO (catálogo, `PRECIFICACAO-ALIQUOTAS-NOMINAIS-IBSCBS`) e 2029+
+ *  não vêm — ficam bloqueados até o Senado fixar. Mesmo caso, mesmo hash, número com outra origem.
+ *  Sem o bump, um snapshot rotulado '4a' poderia ter sido gerado antes OU depois da 5b, e nada no
+ *  registro diria qual — num módulo cuja razão de existir é número com premissa declarada e auditável
+ *  (REQ-010/NFR-002), isso é perda de rastreio, não detalhe cosmético.
+ *
+ *  Consequência conferida no banco antes do bump: os 2 casos de produção seguem com número na lista e
+ *  seguem exportáveis — `motor_antigo` é 200 COM TARJA, não recusa (§16.6). Muda exatamente 1 caso de
+ *  `em_dia` para `motor_antigo`: o recalculado em 15-set sob 4a, que carrega os erros 422 do incidente
+ *  e hoje passa como se estivesse em dia.
+ *
+ *  6d (§22.4): bump 5b→6d, e aqui o gatilho é o da FAMÍLIA ANTIGA — o `input_hash` mudou. O
+ *  `pis_cofins_regime` entrou no registro do caso (AC-907), então o hash muda para TODO caso, mesmo os
+ *  que nunca verão o campo (Presumido, Simples). É a mesma decisão e o mesmo efeito colateral da
+ *  S2/S3/S4, e o bump apenas torna explícito o que o hash já faria: os snapshots anteriores param de
+ *  valer e a tela pede recálculo. */
+export const ENGINE_VERSION_PRECO_OPERACAO = 'preco-operacao-6e'
+
+/** HOJE = estrutura do set do catálogo vigente em 2026 (§8): o catálogo é a autoridade da ESTRUTURA. */
+export const DATA_HOJE_CATALOGO = '2026-06-01'
+
+/** Data de operação de um ano da reforma (meio do ano, mesmo critério de `dataFatoGerador`). */
+export function dataDoAno(ano: number): string {
+  return `${ano}-06-01`
+}
+
+export class ColunasInvalidas extends Error {
+  constructor(public readonly code: string, msg: string) {
+    super(`${code}: ${msg}`)
+    this.name = 'ColunasInvalidas'
+  }
+}
+
+const AVISO_ANO_TESTE = 'ano-teste: IBS/CBS compensável — coluna equivale a HOJE'
+const AVISO_POR_DENTRO = 'Simples por dentro: preço não muda; cliente B2B credita fração'
+const AVISO_SUBLIMITE = 'sublimite: ICMS fora do DAS'
+// §14.3 (S3): acima do sublimite (LC 123 art. 13-A) o que sai do DAS no eixo SERVIÇO é o ISS municipal, não o
+// ICMS — string PRÓPRIA p/ o usuário saber qual tributo passou a ser recolhido por fora (a de ICMS fica
+// intocada: comércio/indústria estão em produção).
+const AVISO_SUBLIMITE_ISS = 'sublimite: ISS fora do DAS'
+const AVISO_SEGREGACAO_ST = 'receita segregada: ST — parcela de ICMS fora do DAS'
+const AVISO_SEGREGACAO_MONO = 'receita segregada: monofásico — parcela de PIS/COFINS fora do DAS'
+// §13.3 (S2): simplificação v1 — o IS incide por fora mas NÃO entra na base de cálculo do IBS/CBS desta versão
+const AVISO_IS_BASE_SIMPLIFICADA = 'IS: base simplificada — não composto na base do IBS/CBS (v1)'
+// §14.3 (S3): o Anexo IV não tem CPP na repartição do DAS (recolhida À PARTE, LC 123 art. 18 §5º-C) — esse
+// custo previdenciário por fora fica FORA da formação do preço na v1. Aviso ESTRUTURAL do anexo (aparece em
+// TODAS as colunas, inclusive HOJE — não depende do ano), p/ o preço não parecer completo sem a CPP.
+const AVISO_ANEXO_IV_CPP = 'Anexo IV: CPP fora do DAS não entra no preço (v1)'
+// §14.2 (S3): o usuário PODE marcar st/monofásico numa linha de `insumo` do caso de serviço (material
+// aplicado, combustível, autopeça — tipicamente monofásicos), e essa marcação é da COMPRA. A segregação da
+// LC 123 art. 18 §4-A e o monofásico das leis setoriais só alcançam RECEITA DE VENDA DE MERCADORIA: a receita
+// de prestação não é ST nem monofásica. Marcou de propósito ⇒ tem de saber que foi ignorada na SAÍDA.
+const AVISO_REGIME_ITEM_IGNORADO_SERVICO = 'serviço: ST/monofásico do item comprado não altera o tributo da receita de serviço'
+// §14.2 (S3) — LIMITAÇÃO DECLARADA (DP-S3, pendente de decisão): no Lucro Real o motor assume PIS/COFINS
+// NÃO-CUMULATIVO (9,25% na saída, com crédito nas entradas). O art. 10 da Lei 10.833 mantém CUMULATIVAS
+// (3,65%, SEM crédito) várias receitas que são justamente de serviço — telecom, saúde, educação, TI,
+// call center, hotelaria, construção por empreitada. O enquadramento não é dedutível do que o caso informa
+// (não há campo p/ marcá-lo até a decisão do Mauro), então AVISAMOS em vez de calcular errado em silêncio.
+const AVISO_REAL_SERVICO_CUMULATIVO =
+  'Lucro Real: assumido PIS/COFINS não-cumulativo (9,25% com crédito) — receitas de serviço do art. 10 da Lei 10.833 '
+  + '(telecom, saúde, educação, TI, call center, hotelaria, construção por empreitada) seguem cumulativas a 3,65% sem crédito: confira o enquadramento'
+// §15.6 (S4) — a RBT12 é ÚNICA da empresa (LC 123 art. 18 §1º-A): a segregação por anexo (art. 18 §4º) reparte
+// a ALÍQUOTA por atividade, não a base de enquadramento. Acrescentar receita de serviço a um comércio empurra a
+// faixa e encarece TAMBÉM o DAS da mercadoria — custo zero avisar, alto valor não descobrir depois.
+const AVISO_RBT12_UNICA =
+  'Simples misto: a RBT12 é ÚNICA da empresa (LC 123 art. 18 §1º-A) — a receita de um item empurra a faixa e encarece o DAS do outro'
+// §15.6 (S4) — LIMITAÇÃO DECLARADA: `sublimiteDoEixo` devolve UM tributo por caso puro; empresa que estoure o
+// sublimite com receita de mercadoria E de serviço tem ICMS e ISS fora do DAS ao mesmo tempo, e o consolidado
+// aqui é a Σ de dois eixos que a v1 não sabe conciliar. Avisar, nunca calcular calado.
+const AVISO_SUBLIMITE_DUPLO =
+  'sublimite em dois eixos (ICMS e ISS fora do DAS na mesma empresa) não é expressável nesta versão — confira o recolhimento por fora'
+// §15.9 (S4) — retenções na fonte não são tratadas em lugar NENHUM do módulo, e a mista as torna frequentes.
+const AVISO_RETENCOES_FORA =
+  'operação mista: retenções na fonte (ISS — LC 116 art. 6º; IRRF/CSRF — Lei 10.833 art. 30 / IN RFB 1234) não são tratadas nesta versão'
+// §15.2 (S4) — o enquadramento tem DOMÍNIO: ele existe para escolher entre duas bases possíveis, e só há
+// duas quando serviço encontra mercadoria. Chegando fora disso (resíduo de uma edição que tirou o item de
+// serviço, linha antiga do banco), é IGNORADO — nunca aplicado — e o usuário vê por quê.
+const AVISO_ENQUADRAMENTO_FORA_DE_DOMINIO =
+  'enquadramento misto informado foi IGNORADO: ele só se aplica quando a nota tem item de serviço E item de mercadoria (§15.2) — sem isso não há duas bases a enquadrar'
+const RULE_NAO_REFORMADO = 'nao-reformado@caso' // alíquota vem do caso (BR-103), não do catálogo
+const RULE_SUBLIMITE = 'sublimite@lc123-art13a' // linha sintética: ICMS (revenda/fabricação) ou ISS (serviço) fora do DAS
+
+const RATE_ZERO = Rate.fromScaled(BigInt(0))
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────────────────────────
+
+/** Rate → fração em texto (até 10 casas, sem zeros à direita) — p/ a lista de auditoria (NFR-002). */
+function rateStr(r: Rate): string {
+  const neg = r.scaled < BigInt(0)
+  const a = neg ? -r.scaled : r.scaled
+  const int = a / RATE_UNIT
+  const frac = (a % RATE_UNIT).toString().padStart(Number(RATE_SCALE), '0').replace(/0+$/, '')
+  return `${neg ? '-' : ''}${int}${frac ? '.' + frac : ''}`
+}
+
+/** EIXO do caso (§13.2/§14.2): prestação. Único eixo cujo tributo velho da saída é o ISS (municipal) e cuja
+ *  receita não é de mercadoria — as regras de mercadoria (ST/monofásico/sublimite de ICMS) não valem nele.
+ *  Naturezas MISTAS não são suportadas na v1 (o custo-liquido rejeita, AC-206), então "contém servico" basta. */
+function ehServico(caso: CasoPrecificacao): boolean {
+  return caso.naturezas.includes('servico')
+}
+
+/** Contexto validado do caso (o que cada regime exige de FORA p/ calcular). */
+interface PlanoColunas {
+  caso: CasoPrecificacao
+  componentes: Componente[]
+  prov: ProvedoresColunas
+  /** S2 (§13.2): `caso.vendedor` + `caso.naturezas` injetadas — o eixo natureza da matriz de crédito vive no
+   *  caso, e o custo-liquido valida/brancheia por ele (fabricacao credita IPI de insumo; natureza não
+   *  suportada → CustoLiquidoInvalido, que o try/catch por ano vira ColunaErro). Montado UMA vez aqui. */
+  vendedorComNaturezas: ContextoVendedor
+  /** presentes ⇔ vendedor SIMPLES; `aliqSimples` JÁ pós-segregação de receitas (A6) */
+  simples?: ContextoSimples
+  aliqSimples?: AliquotasSimplesPrecificacao
+  /** BR-103: idênticos em todas as colunas */
+  naoReformados: EspecTributo[]
+  /** ICMS da saída já zerado quando o regime do item prevalente é st/isento (§5.2) */
+  icmsSaida: Rate
+  /** pis+cofins do regime (fonte única §8), zerado quando monofásico; undefined no SIMPLES */
+  pisCofinsSaida?: Rate
+  avisoMistura?: string
+}
+
+/** SIMPLES exige contexto do caso E do provedor; PRESUMIDO/REAL exigem o PIS/COFINS do regime (fonte única);
+ *  cliente B2B regular com `creditaPisCofins` exige a alíquota do ADQUIRENTE (A4/DP-8). */
+function validarContexto(caso: CasoPrecificacao, prov: ProvedoresColunas): Pick<PlanoColunas, 'simples' | 'aliqSimples'> {
+  if (caso.cliente.tipo === 'b2b' && caso.cliente.regime === 'REGULAR' && caso.cliente.creditaPisCofins && !prov.pisCofinsComprador) {
+    throw new ColunasInvalidas(
+      'PISCOFINS_COMPRADOR_AUSENTE',
+      'cliente credita PIS/COFINS exige prov.pisCofinsComprador (pis+cofins não-cumulativos — fonte única REAL-LEI-9430, §5.5/DP-8)',
+    )
+  }
+  if (caso.vendedor.regime === 'SIMPLES') {
+    if (!caso.vendedor.simples || !prov.simples) {
+      throw new ColunasInvalidas(
+        'SIMPLES_SEM_CONTEXTO',
+        'vendedor SIMPLES exige caso.vendedor.simples (anexo/RBT12/modoReforma) e prov.simples (alíquotas da faixa)',
+      )
+    }
+    return { simples: caso.vendedor.simples, aliqSimples: prov.simples }
+  }
+  if (!prov.pisCofinsHoje) {
+    throw new ColunasInvalidas(
+      'PISCOFINS_AUSENTE',
+      `vendedor ${caso.vendedor.regime} exige prov.pisCofinsHoje (pis+cofins do parameter_set do regime — fonte única, §8)`,
+    )
+  }
+  return {}
+}
+
+/** Linhas `tributo_nao_reformado` → EspecTributo INCLUDED idênticos em todas as colunas (BR-103). */
+function montarNaoReformados(componentes: Componente[]): EspecTributo[] {
+  return componentes
+    .filter((c) => c.tipo === 'tributo_nao_reformado')
+    .map((c) => {
+      if (!c.aliquotaNoPreco) {
+        throw new ColunasInvalidas(
+          'ALIQUOTA_NAO_REFORMADO_AUSENTE',
+          `"${c.descricao}": tributo_nao_reformado exige aliquotaNoPreco (% sobre o preço — BR-103)`,
+        )
+      }
+      return {
+        codigo: `NAO_REFORMADO:${c.descricao}`,
+        aliquota: c.aliquotaNoPreco,
+        modo: 'INCLUDED' as const,
+        recuperabilidade: 'NAO_RECUPERAVEL' as const,
+        ruleVersion: RULE_NAO_REFORMADO,
+      }
+    })
+}
+
+/** §13.3 (S2) — filtro efetiva-0: linha OUTSIDE com fonte 'input' e alíquota efetiva 0 significa "não incide
+ *  neste caso" (ex.: `is_rate`/`ipi_saida` = 0) — removê-la evita componente R$ 0,00 de ruído no preço/nota.
+ *  NUNCA filtra INCLUDED (0 ali é informação: ICMS zerado por ST/isento fica visível na auditoria) nem fonte
+ *  'calculadora' (0 vindo da API é anomalia a aparecer, não "não incide"). Pareia por índice: montarEspecTributos
+ *  mapeia `regras` 1:1 na mesma ordem. */
+function filtrarOutsideInputZero(regras: RegraTributo[], especs: EspecTributo[]): EspecTributo[] {
+  return especs.filter(
+    (t, i) => !(t.modo === 'OUTSIDE' && regras[i].fonteAliquota === 'input' && t.aliquota.scaled === BigInt(0)),
+  )
+}
+
+/** Regime do item PREVALENTE entre as linhas de item — `mercadoria_revenda` e `insumo` (§5.2; §13.3/recon #8:
+ *  só mercadoria faria o caso industrial nunca detectar ST/monofásico): maior Σ valorBruto vence; empate →
+ *  o que aparece primeiro. Sem linha de item → 'normal' (nada a zerar). Mistura → aviso. */
+function regimeItemPrevalente(componentes: Componente[]): { prevalente: RegimeItem; aviso?: string } {
+  const mercadorias = componentes.filter((c) => c.tipo === 'mercadoria_revenda' || c.tipo === 'insumo')
+  if (mercadorias.length === 0) return { prevalente: 'normal' }
+  const somas = new Map<RegimeItem, bigint>()
+  for (const c of mercadorias) {
+    somas.set(c.regimeItem, (somas.get(c.regimeItem) ?? BigInt(0)) + c.valorBruto.minor)
+  }
+  let prevalente = mercadorias[0].regimeItem
+  let maior = somas.get(prevalente) ?? BigInt(0)
+  for (const [regime, soma] of somas) {
+    if (soma > maior) {
+      prevalente = regime
+      maior = soma
+    }
+  }
+  return {
+    prevalente,
+    aviso: somas.size > 1 ? `linhas com regimes de item diferentes; prevalece ${prevalente}` : undefined,
+  }
+}
+
+/** §14.2 (S3) — regime do item que governa a SAÍDA, gated pelo EIXO do caso.
+ *  A S3 destravou `insumo` no caso de serviço; sem este gate, marcar a COMPRA como monofásica/ST zeraria
+ *  em silêncio o PIS/COFINS ou o ICMS da RECEITA e tiraria as parcelas do DAS (segregação art. 18 §4-A) —
+ *  regras que existem só p/ receita de venda de MERCADORIA. Receita de prestação nunca é ST nem monofásica:
+ *  no eixo servico o prevalente de saída é SEMPRE 'normal', com aviso quando o usuário marcou st/monofásico
+ *  (marcou de propósito — não silenciar). Revenda/fabricação: `regimeItemPrevalente` puro, byte a byte. */
+function prevalenteDeSaida(
+  caso: CasoPrecificacao,
+  componentes: Componente[],
+): { prevalente: RegimeItem; aviso?: string } {
+  if (!ehServico(caso)) return regimeItemPrevalente(componentes)
+  const marcou = componentes.some(
+    (c) => (c.tipo === 'mercadoria_revenda' || c.tipo === 'insumo') && (c.regimeItem === 'st' || c.regimeItem === 'monofasico'),
+  )
+  return { prevalente: 'normal', aviso: marcou ? AVISO_REGIME_ITEM_IGNORADO_SERVICO : undefined }
+}
+
+/** A6 — segregação de receitas do vendedor SIMPLES (LC 123 art. 18 §4-A): item prevalente ST → a parcela de
+ *  ICMS sai do DAS; monofásico → as parcelas de PIS/COFINS saem. Devolve as alíquotas EFETIVAS pós-segregação
+ *  (aliqEfetiva reduzida em escala exata; parcelas segregadas = 0 — dasPorFora e o crédito do comprador usam
+ *  as parcelas JÁ segregadas, nunca subtraindo a mesma parcela 2×) + aviso. Sem segregação → inalterado. */
+function segregarSimples(
+  aliq: AliquotasSimplesPrecificacao | undefined,
+  prevalente: RegimeItem,
+): { aliq?: AliquotasSimplesPrecificacao; aviso?: string } {
+  if (!aliq) return {}
+  if (prevalente === 'st') {
+    return {
+      aliq: { ...aliq, aliqEfetiva: Rate.fromScaled(aliq.aliqEfetiva.scaled - aliq.parcelaIcms.scaled), parcelaIcms: RATE_ZERO },
+      aviso: AVISO_SEGREGACAO_ST,
+    }
+  }
+  if (prevalente === 'monofasico') {
+    return {
+      aliq: {
+        ...aliq,
+        aliqEfetiva: Rate.fromScaled(aliq.aliqEfetiva.scaled - aliq.parcelaPis.scaled - aliq.parcelaCofins.scaled),
+        parcelaPis: RATE_ZERO,
+        parcelaCofins: RATE_ZERO,
+      },
+      aviso: AVISO_SEGREGACAO_MONO,
+    }
+  }
+  return { aliq }
+}
+
+/** DAS do Simples POR FORA no ano (§5.2): alíquota efetiva − parcelas que SAEM do DAS — PIS+COFINS+IPI quando
+ *  extintos (2027+), ICMS × (1 − fracaoIcmsVigente(ano)) (ADCT 128) e ISS × (1 − fracaoIssVigente(ano))
+ *  (§14.3, ADCT 129) — com piso 0. Produto Rate×Rate em UMA divisão (divRound); subtrações exatas em scaled.
+ *  Sublimite: parcela ICMS já vem 0 (nada a subtrair); segregação A6 idem: recebe alíquotas JÁ segregadas
+ *  (parcela segregada = 0 → nunca sai 2×). */
+function dasPorFora(ano: number, s: AliquotasSimplesPrecificacao): Rate {
+  let scaled = s.aliqEfetiva.scaled
+  if (!pisCofinsVigente(ano)) {
+    scaled -= s.parcelaPis.scaled + s.parcelaCofins.scaled
+    // §13.3 (S2): a parcela de IPI da repartição (Anexo II) sai do DAS no MESMO corte seco de PIS/COFINS —
+    // ipiVigente ≡ pisCofinsVigente (ambos acabam em 2027, LC 214; IPI NÃO tem fração gradual do ADCT 128).
+    // Em 2026 o IPI fica no DAS. Ausente = 0 (anexos sem IPI na repartição / chamador da 1a).
+    scaled -= s.parcelaIpi?.scaled ?? BigInt(0)
+  }
+  const fracaoQueSai = RATE_UNIT - fracaoIcmsVigente(ano).scaled
+  scaled -= divRound(s.parcelaIcms.scaled * fracaoQueSai, RATE_UNIT)
+  // §14.3 (S3): a parcela de ISS da repartição (Anexos III/IV/V) sai do DAS GRADUAL como a de ICMS —
+  // régua ADCT 129: fracaoIssVigente = 1 até 2028; 0,9/0,8/0,7/0,6 em 2029-2032; 0 de 2033 (≠ corte seco
+  // do IPI). Usamos `fracaoIssVigente` NOMINALMENTE p/ o ISS (fracaoIcmsVigente delega nela — a tabela é
+  // uma só, mas cada tributo cita a sua régua). Ausente = 0 (anexos sem ISS / chamador 1a-2a).
+  const fracaoIssQueSai = RATE_UNIT - fracaoIssVigente(ano).scaled
+  scaled -= divRound((s.parcelaIss?.scaled ?? BigInt(0)) * fracaoIssQueSai, RATE_UNIT)
+  if (scaled < BigInt(0)) scaled = BigInt(0)
+  return Rate.fromScaled(scaled)
+}
+
+/** A5 — sublimite (LC 123 art. 13-A): acima do sublimite o tributo estadual/municipal sai do DAS e é recolhido
+ *  POR FORA, então volta como linha INCLUDED sintética no preço. QUAL tributo depende do EIXO: revenda/
+ *  fabricação → ICMS; prestação → ISS (Anexos III/IV/V — a 6ª faixa zera a parcela de ISS da repartição, e o
+ *  set SERVICO-SIMPLES não tem linha ISS: sem isto o ISS municipal de 2-5% sumiria do preço). Cada um segue a
+ *  SUA régua na transição — ADCT 128 p/ o ICMS, ADCT 129 p/ o ISS (mesma tabela, cada tributo cita a sua). */
+function sublimiteDoEixo(plano: PlanoColunas): {
+  codigo: 'ICMS' | 'ISS'
+  aliquota: Rate
+  aviso: string
+  fracaoVigente: (ano: number) => Rate
+} {
+  return ehServico(plano.caso)
+    ? { codigo: 'ISS', aliquota: plano.caso.issSaida ?? RATE_ZERO, aviso: AVISO_SUBLIMITE_ISS, fracaoVigente: fracaoIssVigente }
+    : { codigo: 'ICMS', aliquota: plano.icmsSaida, aviso: AVISO_SUBLIMITE, fracaoVigente: fracaoIcmsVigente }
+}
+
+/** EspecTributo[] com a ESTRUTURA DE HOJE (set vigente em 2026): ICMS+PISCOFINS (regular) ou DAS (Simples),
+ *  + ICMS extra no sublimite (LC 123 art. 13-A) + não reformados (BR-103). Usada por HOJE e pelo ano 2026. */
+function tributosEstruturaHoje(plano: PlanoColunas, regras: RegraTributo[]): { especs: EspecTributo[]; avisos: string[] } {
+  const dinamicas: Record<string, Rate> = { ICMS: plano.icmsSaida }
+  if (plano.pisCofinsSaida !== undefined) dinamicas.PISCOFINS = plano.pisCofinsSaida
+  if (plano.aliqSimples) dinamicas.DAS = plano.aliqSimples.aliqEfetiva
+  // §13.3 (S2): o catálogo comanda a ESTRUTURA — os sets INDUSTRIA trazem linha IPI (OUTSIDE/'input') SÓ nas
+  // vigências ≤2026 e IS (OUTSIDE/'input') só ≥2027; aqui apenas injetamos a alíquota do caso (ausente = 0 →
+  // a linha OUTSIDE 'input' efetiva-0 é filtrada abaixo). Sets sem essas keys (comércio) ignoram as dinâmicas.
+  dinamicas.IPI = plano.caso.ipiSaida ?? RATE_ZERO
+  dinamicas.IS = plano.caso.isRate ?? RATE_ZERO
+  // §14.3 (S3): ISS da saída do prestador — linha INCLUDED/'input' dos sets SERVICO, injetada como o ICMS.
+  // Ausente = 0 (comércio/indústria) e, por ser INCLUDED, o filtro efetiva-0 NÃO a remove: ISS 0% fica
+  // VISÍVEL na auditoria (0 num INCLUDED é informação, não "não incide").
+  dinamicas.ISS = plano.caso.issSaida ?? RATE_ZERO
+
+  const especs = filtrarOutsideInputZero(regras, montarEspecTributos(regras, dinamicas))
+  const avisos: string[] = []
+  if (plano.aliqSimples?.sublimiteExcedido) {
+    const sub = sublimiteDoEixo(plano)
+    especs.push({
+      codigo: sub.codigo,
+      aliquota: sub.aliquota,
+      modo: 'INCLUDED',
+      recuperabilidade: 'NAO_RECUPERAVEL',
+      ruleVersion: RULE_SUBLIMITE,
+    })
+    avisos.push(sub.aviso)
+  }
+  // §14.3 (S3): aviso ESTRUTURAL do Anexo IV (CPP fora do DAS) — nasce onde os avisos do Simples de
+  // estrutura-HOJE nascem, p/ valer também nas colunas HOJE e 2026.
+  if (plano.simples?.anexo === 'IV') avisos.push(AVISO_ANEXO_IV_CPP)
+  return { especs: [...especs, ...plano.naoReformados], avisos }
+}
+
+/** Fecha uma coluna: forma o preço no objetivo (§5.4), calcula o comprador (§5.5) e a lista de auditoria. */
+function fecharColuna(
+  plano: PlanoColunas,
+  lado: Lado,
+  ano: number | undefined,
+  custo: ResultadoCustoLiquido,
+  especs: EspecTributo[],
+  aliqIbsCbsAno: Rate | undefined,
+  avisosExtras: string[],
+  /** §19.1: só a coluna de reforma ≥2027 tem premissa nominal — HOJE e 2026 passam undefined, e isso
+   *  é o correto: lá a alíquota é da própria API, não é premissa nossa. */
+  premissaNominais?: string,
+): ColunaResultado {
+  const { caso } = plano
+  const preco = precificarOperacao({
+    custoLiquido: custo.custoLiquido,
+    matriz: caso.matriz,
+    tributos: especs,
+    objetivo: caso.objetivo,
+    precoHoje: caso.precoHoje,
+    lucroAlvo: caso.lucroAlvo,
+  })
+  const ctx: ContextoComprador = {
+    lado,
+    vendedorRegime: caso.vendedor.regime,
+    // parcelaIcms JÁ segregada (A6): 0 quando a receita prevalente é ST — o comprador não credita o que não há
+    vendedorSimples: plano.simples && plano.aliqSimples
+      ? { modoReforma: plano.simples.modoReforma, parcelaIcms: plano.aliqSimples.parcelaIcms }
+      : undefined,
+    aliqIbsCbsAno,
+    creditoSimplesPorDentroFrac: caso.creditoSimplesPorDentroFrac,
+    // A4/DP-8: alíquota do ADQUIRENTE (fonte única REAL-LEI-9430) + gate de vigência do ano (§5.3)
+    pisCofinsCompradorRate: plano.prov.pisCofinsComprador,
+    pisCofinsVigenteAno: lado === 'hoje' || ano === undefined ? true : pisCofinsVigente(ano),
+  }
+  const comprador = custoCompradorOperacao(preco, caso.cliente, ctx)
+  const regras = especs.map((t) => ({
+    codigo: t.codigo,
+    aliquota: rateStr(t.aliquota),
+    modo: t.modo,
+    ruleVersion: t.ruleVersion,
+  }))
+  return {
+    lado,
+    ano,
+    custo,
+    preco,
+    comprador,
+    regras,
+    // Ausente vira AUSENTE, nunca string vazia: '' significaria "consultou e não achou premissa", que é
+    // uma afirmação diferente de "não existe premissa neste ano" (ausência ≠ zero, a regra da casa).
+    ...(premissaNominais ? { premissaAliquotasNominais: premissaNominais } : {}),
+    avisos: [...custo.avisos, ...avisosExtras],
+  }
+}
+
+// ─── Colunas ──────────────────────────────────────────────────────────────────────────────────────
+
+/** Coluna HOJE (§5.1): custo pela matriz §4.1/§13.2 + estrutura do set vigente em 2026 (§8). */
+function colunaHoje(plano: PlanoColunas): ColunaResultado {
+  const { especs, avisos } = tributosEstruturaHoje(plano, plano.prov.regrasDoAno(DATA_HOJE_CATALOGO))
+  const custo = custoLiquidoHoje(plano.componentes, plano.vendedorComNaturezas)
+  return fecharColuna(plano, 'hoje', undefined, custo, especs, undefined, avisos)
+}
+
+/** Ano 2026 (compensável, §5.3): NUNCA consulta a Calculadora; estrutura de HOJE; custo com tudo zerado
+ *  (nada sai da base, IBS/CBS 0) + créditos velhos integrais (A1) ⇒ coluna ≡ HOJE (custo, preço e crédito
+ *  do comprador — o ICMS INCLUDED credita pelo A2) + aviso de ano-teste. Sem crédito embutido no comprador. */
+function coluna2026(plano: PlanoColunas, ano: number): ColunaResultado {
+  const { caso } = plano
+  const { especs, avisos } = tributosEstruturaHoje(plano, plano.prov.regrasDoAno(dataDoAno(ano)))
+  const custo = custoLiquidoReforma(plano.componentes, plano.vendedorComNaturezas, {
+    ano,
+    aliqIbsCbs: RATE_ZERO,
+    repasseFornecedorFrac: caso.repasseFornecedorFrac,
+    creditoSimplesPorDentroFrac: caso.creditoSimplesPorDentroFrac,
+    fracaoIcmsQueSai: RATE_ZERO,
+    pisCofinsIpiSaem: false,
+  })
+  return fecharColuna(plano, 'reforma', ano, custo, especs, undefined, [...avisos, AVISO_ANO_TESTE])
+}
+
+/** Ano 2027+ (§5.2/§5.3): IBS/CBS da Calculadora (separados), ICMS reduzido pelo `fatorVigencia` do catálogo,
+ *  DAS por dentro (preservado, sem IBS/CBS) ou por fora (reduzido), custo com as frações do ano. */
+async function colunaReforma(plano: PlanoColunas, ano: number): Promise<ColunaResultado> {
+  const { caso } = plano
+  const aliq: AliquotasIbsCbs = await plano.prov.aliqIbsCbs(ano)
+  let regras = plano.prov.regrasDoAno(dataDoAno(ano))
+  const dinamicas: Record<string, Rate> = { ICMS: plano.icmsSaida, IBS: aliq.ibs, CBS: aliq.cbs }
+  // §13.3 (S2): IS (OUTSIDE/'input') existe nos sets INDUSTRIA/SERVICO nas vigências ≥2027 — alíquota do caso
+  // (0/ausente = não sujeito → linha filtrada). IPI injetado por simetria: nenhum set ≥2027 o traz (o catálogo
+  // comanda).
+  dinamicas.IPI = plano.caso.ipiSaida ?? RATE_ZERO
+  dinamicas.IS = plano.caso.isRate ?? RATE_ZERO
+  // §14.3 (S3): ISS INCLUDED nos sets SERVICO até 2032 — a rampa 2029-2032 (×0,9..0,6) JÁ vem do fatorVigencia
+  // do catálogo (nunca aplicar fracaoIssVigente por cima — mesma regra do ICMS, §8); de 2033 a linha some do
+  // set. Ausente = 0 (comércio/indústria; INCLUDED 0 fica visível — ver tributosEstruturaHoje).
+  dinamicas.ISS = plano.caso.issSaida ?? RATE_ZERO
+  const avisos: string[] = []
+  // §14.3 (S3): aviso estrutural do Anexo IV em TODAS as colunas (par do ponto em tributosEstruturaHoje)
+  if (plano.simples?.anexo === 'IV') avisos.push(AVISO_ANEXO_IV_CPP)
+
+  if (plano.simples && plano.aliqSimples) {
+    if (plano.simples.modoReforma === 'por_dentro') {
+      // §5.2/LC 214 art. 41: carga do DAS preservada; IBS/CBS NÃO vai por fora (sai do preço)
+      regras = regras.filter((r) => r.codigo !== 'IBS' && r.codigo !== 'CBS')
+      dinamicas.DAS = plano.aliqSimples.aliqEfetiva
+      avisos.push(AVISO_POR_DENTRO)
+    } else {
+      dinamicas.DAS = dasPorFora(ano, plano.aliqSimples)
+    }
+  }
+
+  const especs = filtrarOutsideInputZero(regras, montarEspecTributos(regras, dinamicas))
+  // §13.3 (S2): IS incidindo na coluna → avisar a simplificação v1 (IS por fora, mas NÃO composto na base do
+  // IBS/CBS — compor as bases é evolução futura). Só quando o caso está de fato sujeito (is_rate > 0).
+  if ((caso.isRate?.scaled ?? BigInt(0)) > BigInt(0) && especs.some((t) => t.codigo === 'IS')) {
+    avisos.push(AVISO_IS_BASE_SIMPLIFICADA)
+  }
+  // A5 — sublimite (LC 123 art. 13-A): o tributo fora do DAS segue o VELHO na transição — pleno em 2027–2028,
+  // × fracaoIcmsVigente/fracaoIssVigente em 2029–2032 (ADCT 128/129), extinto de 2033 (nada a injetar).
+  // §14.3 (S3): no eixo servico o tributo é o ISS, com a régua do ISS (ver sublimiteDoEixo).
+  if (plano.aliqSimples?.sublimiteExcedido) {
+    const sub = sublimiteDoEixo(plano)
+    const fracao = sub.fracaoVigente(ano)
+    if (fracao.scaled > BigInt(0)) {
+      especs.push({
+        codigo: sub.codigo,
+        aliquota: Rate.fromScaled(divRound(sub.aliquota.scaled * fracao.scaled, RATE_UNIT)), // 1 arredondamento
+        modo: 'INCLUDED',
+        recuperabilidade: 'NAO_RECUPERAVEL',
+        ruleVersion: RULE_SUBLIMITE,
+      })
+      avisos.push(sub.aviso)
+    }
+  }
+  especs.push(...plano.naoReformados)
+  const custo = custoLiquidoReforma(plano.componentes, plano.vendedorComNaturezas, {
+    ano,
+    aliqIbsCbs: aliq.total,
+    repasseFornecedorFrac: caso.repasseFornecedorFrac,
+    creditoSimplesPorDentroFrac: caso.creditoSimplesPorDentroFrac,
+    fracaoIcmsQueSai: Rate.fromScaled(RATE_UNIT - fracaoIcmsVigente(ano).scaled),
+    pisCofinsIpiSaem: !pisCofinsVigente(ano),
+  })
+  return fecharColuna(plano, 'reforma', ano, custo, especs, aliq.total, avisos, aliq.ruleVersionNominais)
+}
+
+/**
+ * Caso PURO (uma natureza, SEM itens de orçamento): o caminho das fatias 1a/2a/3a, EM PRODUÇÃO — byte a byte.
+ * Toda a S4 vive fora daqui; esta função nunca vê parcela nem enquadramento. Também é ela que roda CADA item
+ * decomposto (o item já chega como caso de natureza pura), e é por isso que o motor profundo não mudou.
+ */
+async function calcularColunasPuras(
+  caso: CasoPrecificacao,
+  componentes: Componente[],
+  prov: ProvedoresColunas,
+  anos: readonly number[] = ANOS_TRANSICAO,
+): Promise<ResultadoColunas> {
+  const contexto = validarContexto(caso, prov)
+  const naoReformados = montarNaoReformados(componentes)
+  // §14.2 (S3): no eixo servico o regime do item da COMPRA não governa a saída (ver prevalenteDeSaida)
+  const { prevalente, aviso: avisoMistura } = prevalenteDeSaida(caso, componentes)
+  // A6: vendedor SIMPLES com receita prevalente st/monofásico → parcelas segregadas fora do DAS efetivo
+  const segregacao = segregarSimples(contexto.aliqSimples, prevalente)
+
+  const plano: PlanoColunas = {
+    caso,
+    componentes,
+    prov,
+    // §13.2 (S2): injeção ÚNICA das naturezas do caso no contexto do vendedor — o custo-liquido é quem valida
+    // e ramifica por natureza (fabricacao credita IPI de insumo hoje; não suportada → erro explícito, AC-206)
+    vendedorComNaturezas: { ...caso.vendedor, naturezas: caso.naturezas },
+    simples: contexto.simples,
+    aliqSimples: segregacao.aliq,
+    naoReformados,
+    // §5.2: st (ICMS retido na compra) e isento zeram o ICMS da saída; monofásico zera o PIS/COFINS da saída
+    icmsSaida: prevalente === 'st' || prevalente === 'isento' ? RATE_ZERO : caso.icmsSaida,
+    pisCofinsSaida: prov.pisCofinsHoje === undefined
+      ? undefined
+      : prevalente === 'monofasico' ? RATE_ZERO : prov.pisCofinsHoje,
+    avisoMistura,
+  }
+
+  const hoje = colunaHoje(plano)
+  const anosCalculados = await Promise.all(
+    [...anos].map(async (ano): Promise<ColunaAno> => {
+      try {
+        return novoCompensavel(ano) ? coluna2026(plano, ano) : await colunaReforma(plano, ano)
+      } catch (e) {
+        // §17.9: separa "quebrou" de "a lei ainda não fixou". `instanceof`, não casamento de texto —
+        // a frase do erro é redação e muda; a classe é contrato. Qualquer outra exceção é `falha`,
+        // que é o lado ALTO: o desconhecido grita, nunca é silenciado por omissão.
+        const causa = e instanceof AliquotaNaoFixadaError ? 'aguardando_lei' : 'falha'
+        return { lado: 'reforma', ano, erro: true, motivo: (e as Error).message, causa }
+      }
+    }),
+  )
+  anosCalculados.sort((a, b) => (a.ano ?? 0) - (b.ano ?? 0))
+
+  // União dos avisos de caso (sem duplicatas, ordem de aparição); o de ano-teste é só da coluna 2026
+  const avisos: string[] = []
+  const acumular = (a: string) => {
+    if (a !== AVISO_ANO_TESTE && !avisos.includes(a)) avisos.push(a)
+  }
+  if (avisoMistura) acumular(avisoMistura)
+  if (segregacao.aviso) acumular(segregacao.aviso)
+  // §14.2/DP-S3: prestador no Lucro Real — declara a premissa da não-cumulatividade (ver a constante).
+  // Vale p/ TODAS as colunas (é do enquadramento da receita, não do ano), por isso nasce no nível do caso.
+  // §22.5 (6d): o aviso deixou de ser "limitação declarada" e virou PEDIDO DE RESPOSTA — some
+  // quando o contador respondeu, dos dois jeitos. `pisCofinsCumulativo === undefined` é 'ninguém
+  // olhou'; `false` é 'olhei e é não-cumulativo'. Os dois calculam igual e só um ainda pergunta.
+  if (
+    ehServico(caso) && caso.vendedor.regime === 'REAL'
+    && caso.vendedor.pisCofinsCumulativo === undefined
+  ) acumular(AVISO_REAL_SERVICO_CUMULATIVO)
+  hoje.avisos.forEach(acumular)
+  for (const col of anosCalculados) {
+    if (!ehColunaErro(col)) col.avisos.forEach(acumular)
+  }
+
+  return { hoje, anos: anosCalculados, avisos }
+}
+
+// ─── S4 (§15) — OPERAÇÕES MISTAS: decompor, rodar puro, somar ─────────────────────────────────────
+// `calcularColunas` passa a ser TRANSPARENTE: caso puro segue o caminho acima byte a byte; caso misto é
+// decomposto em N casos puros (mistas.ts), cada um roda o pipeline que já está em produção, e o consolidado é
+// a Σ por grandeza. O motor profundo não muda — `resolverEixo` continua rejeitando natureza mista e passa a
+// ser a guarda que PROVA que a decomposição aconteceu.
+
+/** Provedores DESTA parcela (§15.4/§15.6): a família do catálogo é a da natureza do item (a estrutura de
+ *  tributos da mercadoria não é a do serviço) e o Simples roda com o ANEXO do item (segregação por atividade,
+ *  LC 123 art. 18 §4º). Ausentes os resolvedores por natureza/anexo, cai nos do caso — compat 1a/2a/3a. */
+function provedoresDaParcela(prov: ProvedoresColunas, parcela: Parcela): ProvedoresColunas {
+  return {
+    ...prov,
+    regrasDoAno: prov.regrasDoAnoPorNatureza?.(parcela.natureza) ?? prov.regrasDoAno,
+    simples: parcela.simplesAnexo && prov.simplesPorAnexo ? prov.simplesPorAnexo(parcela.simplesAnexo) : prov.simples,
+  }
+}
+
+function rotuloDoItem(p: Parcela): string {
+  return `item ${p.ordem} (${p.natureza}) ${p.descricao}`.trimEnd()
+}
+
+/** Os subitens da LC 116 informados pelo usuário, VERBATIM — é a defesa do enquadramento em fiscalização. */
+function subitensInformados(parcelas: Parcela[]): string {
+  const distintos = [...new Set(parcelas.map((p) => p.lc116Subitem).filter((s): s is string => !!s))]
+  return distintos.length === 0 ? '' : ` — LC 116 subitem ${distintos.join(', ')}`
+}
+
+/**
+ * §15.2 — o enquadramento SÓ tem domínio quando serviço encontra mercadoria: é aí que existem duas bases
+ * possíveis (ICMS × ISS) e a licitude de separá-las depende da ressalva da LC 116. Fora daí ele não governa
+ * nada, e aplicá-lo mesmo assim CALCULA ERRADO: um {revenda, fabricacao} com `icms_total` colapsava numa
+ * parcela só e devolvia 29.988,47 no lugar dos 29.147,08 decompostos.
+ *
+ * Aqui o motor IGNORA (com aviso) em vez de recusar. A escolha é deliberada: a tela, a zod e a RPC já anulam
+ * o valor fora de domínio, então o único jeito de ele chegar até aqui é um dado ANTIGO — e o desfecho certo
+ * para dado antigo é calcular o caso corretamente avisando, não deixar de calcular. É a mesma disciplina da
+ * D1: informação fora do seu domínio é INERTE (a alíquota herdada de outra família também é), nunca fatal.
+ */
+function enquadramentoAplicavel(caso: CasoPrecificacao): CasoPrecificacao['enquadramentoMisto'] {
+  return exigeEnquadramentoMisto(caso) ? caso.enquadramentoMisto : undefined
+}
+
+/** O enquadramento respondido pelo usuário vira AVISO com o subitem citado: o sistema não classifica, ele
+ *  pergunta e registra (§15.2). Sem isso a memória não defende a escolha de repartir (nem a de não repartir).
+ *  Recebe o enquadramento APLICÁVEL (já filtrado por domínio), nunca o campo cru do caso. */
+function avisoEnquadramento(enquadramento: CasoPrecificacao['enquadramentoMisto'], parcelas: Parcela[]): string {
+  const sub = subitensInformados(parcelas)
+  switch (enquadramento) {
+    case 'bases_separadas_lc116_ressalva':
+      return `enquadramento bases_separadas_lc116_ressalva: bases separadas por item — serviço da lista da LC 116 COM ressalva (exceto o fornecimento de mercadorias)${sub}`
+    case 'contratos_autonomos':
+      return `enquadramento contratos_autonomos: bases separadas por item — negócios juridicamente distintos na mesma proposta${sub}`
+    case 'icms_total':
+      return `enquadramento icms_total: base ÚNICA de ICMS sobre o total — serviço fora da lista, absorvido como despesa acessória (LC 87 art. 13 §1º II)${sub}`
+    case 'iss_total':
+      return `enquadramento iss_total: base ÚNICA de ISS sobre o total — item da lista SEM ressalva, a mercadoria é absorvida na base do serviço${sub}`
+    default:
+      // Inalcançável pelos chamadores: os dois só chamam com `enquadramentoMisto` definido (quem não
+      // respondeu e precisava responder já parou em ENQUADRAMENTO_OBRIGATORIO; quem não precisava não
+      // recebe nota nem aviso de enquadramento). Fica como rede — nunca como texto que o usuário lê.
+      return 'enquadramento misto não informado'
+  }
+}
+
+/** Σ dos valores informados (ausentes ignorados); nenhum informado → undefined. */
+function somaOpcional(valores: Array<Money | undefined>): Money | undefined {
+  const presentes = valores.filter((v): v is Money => v !== undefined)
+  return presentes.length === 0 ? undefined : sumMoney(presentes)
+}
+
+/**
+ * §15.2 — `icms_total`/`iss_total` COLAPSAM o caso numa natureza PURA: a operação tem UMA base só e o custo do
+ * outro item é absorvido (entra inteiro, sem rateio). O caso puro nasce do PRIMEIRO item da natureza que
+ * governa — dele vêm as alíquotas de saída — e o preço/lucro-alvo do agregado é a Σ dos itens (`preco_hoje` do
+ * caso é derivado, §15.3). Daí em diante é o caminho de hoje, sem `porParcela`.
+ */
+function colapsarParaPuro(
+  caso: CasoPrecificacao,
+  parcelas: Parcela[],
+  enquadramento: 'icms_total' | 'iss_total',
+): { caso: CasoPrecificacao; parcela: Parcela; avisos: string[] } {
+  const alvo: Natureza[] = enquadramento === 'iss_total' ? ['servico'] : ['revenda', 'fabricacao']
+  const governante = parcelas.find((p) => alvo.includes(p.natureza))
+  if (!governante) {
+    // Invariante, não caminho de usuário: só se chega aqui com o enquadramento DENTRO do domínio dele
+    // (serviço E mercadoria entre os itens), e aí o item que governa existe por construção — nas duas
+    // direções. Fica como rede: se um dia o filtro de domínio sair, a falha é ruidosa e não um número.
+    throw new ColunasInvalidas(
+      'ENQUADRAMENTO_INCOMPATIVEL',
+      `enquadramento ${enquadramento} exige um item de natureza [${alvo.join(' | ')}] no orçamento`,
+    )
+  }
+  const avisos = [avisoEnquadramento(enquadramento, parcelas)]
+  const irmaos = parcelas.filter((p) => alvo.includes(p.natureza))
+  if (irmaos.length > 1) {
+    // A base é única, mas os itens dessa natureza podem ter alíquotas próprias: o usuário precisa saber qual
+    // prevaleceu (repartir é o OUTRO enquadramento — aqui, por decisão dele, há um tributo só).
+    avisos.push(
+      `enquadramento ${enquadramento}: ${irmaos.length} itens da mesma natureza — prevalecem as alíquotas do ${rotuloDoItem(governante)}`,
+    )
+  }
+  return {
+    caso: {
+      ...casoDaParcela(caso, governante),
+      precoHoje: caso.precoHoje ?? somaOpcional(parcelas.map((p) => p.precoHoje)),
+      lucroAlvo: caso.lucroAlvo ?? somaOpcional(parcelas.map((p) => p.lucroAlvo)),
+    },
+    parcela: governante,
+    avisos,
+  }
+}
+
+/**
+ * §15.6 — sublimite nos DOIS eixos, detectado pela ESTRUTURA do resultado, não pelo TEXTO do aviso.
+ * A linha sintética do sublimite (LC 123 art. 13-A) carrega `ruleVersion === RULE_SUBLIMITE` e o código do
+ * tributo que saiu do DAS ('ICMS' no eixo mercadoria, 'ISS' no de serviço) — contrato de auditoria (NFR-002).
+ * Casar duas strings de aviso funcionava, mas quebraria EM SILÊNCIO (nenhum teste falharia, o aviso apenas
+ * sumiria) na primeira vez que alguém reescrevesse o texto de `AVISO_SUBLIMITE`/`AVISO_SUBLIMITE_ISS`; a
+ * ruleVersion e o código do tributo não mudam sem que os dourados 1a/2a/3a apontem.
+ */
+function eixosComSublimite(porParcela: ResultadoParcela[]): Set<string> {
+  const codigos = new Set<string>()
+  for (const p of porParcela) {
+    for (const t of p.colunas.hoje.preco.tributosNoPreco) {
+      if (t.ruleVersion === RULE_SUBLIMITE) codigos.add(t.codigo)
+    }
+  }
+  return codigos
+}
+
+/** Caso com ITENS DE ORÇAMENTO que REPARTE (§15.4): um caso puro por item, cada um com a sua família de
+ *  catálogo e o seu anexo, e o consolidado é a Σ por grandeza com `porParcela` preenchido. Sequencial de
+ *  propósito: a ordem do orçamento é a ordem da memória e dos avisos — resultado idêntico em toda rodada. */
+async function calcularColunasMistas(
+  caso: CasoPrecificacao,
+  componentes: Componente[],
+  prov: ProvedoresColunas,
+  anos: readonly number[],
+  parcelas: Parcela[],
+  enquadramento: CasoPrecificacao['enquadramentoMisto'],
+): Promise<ResultadoColunas> {
+  const criterio = pesosDeRateio(componentes, parcelas)
+  const porParcela: ResultadoParcela[] = []
+  for (const parcela of parcelas) {
+    const colunas = await calcularColunasPuras(
+      casoDaParcela(caso, parcela),
+      componentesDaParcela(componentes, parcela, parcelas),
+      provedoresDaParcela(prov, parcela),
+      anos,
+    )
+    porParcela.push({ ordem: parcela.ordem, natureza: parcela.natureza, descricao: parcela.descricao, colunas })
+  }
+
+  // Há rateio a explicar só a partir de DOIS itens: com um item todo custo é dele, e a nota viraria ruído.
+  const temRateio = parcelas.length > 1
+  const misturaDeFato = ehMistoDeFato(caso)
+  const notas: PassoMemoria[] = [
+    ...(enquadramento ? [{ rotulo: 'Enquadramento (§15.2)', valor: avisoEnquadramento(enquadramento, parcelas) }] : []),
+    ...(temRateio ? [{ rotulo: 'Rateio dos custos comuns (Lei 10.833 art. 3º §8º)', valor: criterio.criterio }] : []),
+  ]
+  const res = somarColunas(porParcela, notas)
+
+  const avisos = [...res.avisos]
+  const acumular = (a: string) => {
+    if (!avisos.includes(a)) avisos.push(a)
+  }
+  if (enquadramento) acumular(avisoEnquadramento(enquadramento, parcelas))
+  // Enquadramento fora do domínio dele: ignorado, e dito em voz alta (silêncio aqui seria o número mudar
+  // sem ninguém saber por quê — foi assim que o {revenda, fabricacao} com icms_total colapsava).
+  else if (caso.enquadramentoMisto) acumular(AVISO_ENQUADRAMENTO_FORA_DE_DOMINIO)
+  // §15.4: proxy pelo custo é APROXIMAÇÃO DECLARADA — repartir a receita pelo custo é justamente o que a
+  // definição do produto proíbe; quando é o único critério disponível, o usuário tem de ver que foi ele.
+  if (temRateio && criterio.aproximado) acumular(`rateio dos custos comuns: ${criterio.criterio}`)
+  // Avisos da MISTURA (não da mera existência de itens): numa nota de duas mercadorias eles seriam ruído.
+  if (misturaDeFato) {
+    acumular(AVISO_RETENCOES_FORA)
+    if (caso.vendedor.regime === 'SIMPLES') acumular(AVISO_RBT12_UNICA)
+  }
+  // §15.6: os dois eixos estourando o sublimite ao mesmo tempo — lido da ESTRUTURA (ver eixosComSublimite)
+  const eixos = eixosComSublimite(porParcela)
+  if (eixos.has('ICMS') && eixos.has('ISS')) acumular(AVISO_SUBLIMITE_DUPLO)
+
+  return { ...res, avisos }
+}
+
+/**
+ * Calcula a coluna HOJE + uma coluna por ano de `anos` (default: a transição completa 2026→2033).
+ * Cada ano roda isolado: falha vira `ColunaErro {ano, erro, motivo}` sem derrubar os demais (AC-110);
+ * 2026 nunca consulta a Calculadora. `ResultadoColunas.avisos` = união sem duplicatas dos avisos de caso.
+ *
+ * S4 (§15): o gatilho da decomposição é HAVER ITENS DE ORÇAMENTO (`parcelas` não-vazio), não a contagem de
+ * naturezas — duas mercadorias com NCM/ST diferentes são dois itens com alíquotas próprias (§15.3), e contar
+ * naturezas as descartava em silêncio. `enquadramentoMisto` é exigido — e SÓ é aplicado — quando serviço se
+ * mistura a mercadoria (§15.2): `icms_total`/`iss_total` COLAPSAM para um caso puro (uma base só) e os demais
+ * REPARTEM em N casos puros somados por grandeza, com `porParcela` preenchido. Fora desse domínio o campo é
+ * IGNORADO com aviso (nunca colapsa um {revenda, fabricacao}, que são duas bases de ICMS).
+ * Caso SEM parcelas: caminho 1a/2a/3a intocado, byte a byte.
+ */
+export async function calcularColunas(
+  caso: CasoPrecificacao,
+  componentes: Componente[],
+  prov: ProvedoresColunas,
+  anos: readonly number[] = ANOS_TRANSICAO,
+): Promise<ResultadoColunas> {
+  if (!temItensDeOrcamento(caso)) return calcularColunasPuras(caso, componentes, prov, anos)
+
+  const parcelas = parcelasOrdenadas(caso)
+  if (exigeEnquadramentoMisto(caso) && !caso.enquadramentoMisto) {
+    throw new ColunasInvalidas(
+      'ENQUADRAMENTO_OBRIGATORIO',
+      'operação mista exige enquadramento_misto (bases_separadas_lc116_ressalva | contratos_autonomos | icms_total | iss_total): '
+      + 'mista NÃO implica repartir — a separação de bases só é lícita com serviço da lista da LC 116 COM ressalva (§15.2)',
+    )
+  }
+  // O enquadramento só COLAPSA dentro do domínio dele (serviço + mercadoria): fora, é ignorado e o caso
+  // reparte normalmente, com o aviso dizendo que a resposta antiga não foi aplicada.
+  const enquadramento = enquadramentoAplicavel(caso)
+  if (enquadramento === 'icms_total' || enquadramento === 'iss_total') {
+    const colapso = colapsarParaPuro(caso, parcelas, enquadramento)
+    const res = await calcularColunasPuras(colapso.caso, componentes, provedoresDaParcela(prov, colapso.parcela), anos)
+    const avisos = [...res.avisos]
+    for (const a of [...colapso.avisos, AVISO_RETENCOES_FORA]) if (!avisos.includes(a)) avisos.push(a)
+    return { ...res, avisos }
+  }
+  return calcularColunasMistas(caso, componentes, prov, anos, parcelas, enquadramento)
+}

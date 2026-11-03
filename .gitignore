@@ -1,0 +1,23 @@
+# dependências
+/node_modules
+
+# next
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+
+# ambiente — NUNCA versionar segredos
+.env
+.env.*
+!.env.example
+
+# material local de referência (nunca vai para o repositório)
+/_origem/
+/_local/
+
+# sistema / editores
+.DS_Store
+Thumbs.db
+*.log
+coverage/

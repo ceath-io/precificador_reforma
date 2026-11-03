@@ -1,0 +1,47 @@
+-- 0009_seed_simples_2018.sql
+-- Portado do sistema de origem, com a transformação
+-- mecânica: schema de origem → precificacao; RPCs public.* → precificacao.*;
+-- sem RLS/grants/IAM do Supabase (o acesso é controlado pela aplicação: lib/auth); sem begin/commit (o runner
+-- envolve cada arquivo numa transação). O texto original segue abaixo.
+
+-- 0258_planejamento_tributario_seed_simples_2018.sql
+-- Módulo Planejamento Tributário · Sprint 9c-c — SEED do pacote normativo do SIMPLES NACIONAL (2018) no
+-- catálogo (parameter_set). Fonte: LC 123/2006 art. 18 (red. LC 155/2016), vigência 01/01/2018. Os
+-- VALORES (faixas, deduções, repartição, teto ISS, parâmetros) foram extraídos programaticamente do .docx
+-- oficial e validados por invariante (repartição de cada faixa soma 100%). value_json por anexo espelha
+-- o tipo TabelaAnexoSimples do motor (regimes/simples.ts) → o loader (montarTabelaSimples) remonta direto.
+-- Dado de REFERÊNCIA público (LC 123), revisado via PR — inserido publicado (não é proposta de usuário).
+-- IDEMPOTENTE (só semeia se ainda não existe). ADDITIVE ONLY.
+-- Fluxo: insere o set como 'rascunho' → insere os values (a guarda só permite escrever value em set
+-- rascunho) → publica (transição rascunho→publicado é permitida). checksum md5 do conteúdo canônico.
+
+
+do $$
+declare v_sid uuid;
+begin
+  select id into v_sid from precificacao.parameter_sets
+   where code = 'SIMPLES-NACIONAL-2018' and version = 1;
+
+  if v_sid is null then
+    insert into precificacao.parameter_sets
+      (code, titulo, categoria, version, status, valid_from, fonte_legal)
+    values
+      ('SIMPLES-NACIONAL-2018', 'Simples Nacional — Alíquotas e Partilha (LC 155/2016)',
+       'simples_nacional', 1, 'rascunho', date '2018-01-01', 'LC 123/2006 art. 18 (red. LC 155/2016)')
+    returning id into v_sid;
+
+    insert into precificacao.parameter_values (parameter_set_id, key, ordem, value_json) values
+      (v_sid, 'parametros', 0, $j${"tetoRbt12": "4800000.00", "sublimiteIcmsIss": "3600000.00", "fatorRLimiar": "0.28"}$j$::jsonb),
+      (v_sid, 'anexo_I', 1, $j${"anexo": "I", "tributos": ["IRPJ", "CSLL", "COFINS", "PIS", "CPP", "ICMS"], "faixas": [{"faixa": 1, "rbt12Ate": "180000.00", "aliquotaNominal": "0.04", "deduzir": "0", "reparticao": {"IRPJ": "0.055", "CSLL": "0.035", "COFINS": "0.1274", "PIS": "0.0276", "CPP": "0.415", "ICMS": "0.34"}}, {"faixa": 2, "rbt12Ate": "360000.00", "aliquotaNominal": "0.073", "deduzir": "5940.00", "reparticao": {"IRPJ": "0.055", "CSLL": "0.035", "COFINS": "0.1274", "PIS": "0.0276", "CPP": "0.415", "ICMS": "0.34"}}, {"faixa": 3, "rbt12Ate": "720000.00", "aliquotaNominal": "0.095", "deduzir": "13860.00", "reparticao": {"IRPJ": "0.055", "CSLL": "0.035", "COFINS": "0.1274", "PIS": "0.0276", "CPP": "0.42", "ICMS": "0.335"}}, {"faixa": 4, "rbt12Ate": "1800000.00", "aliquotaNominal": "0.107", "deduzir": "22500.00", "reparticao": {"IRPJ": "0.055", "CSLL": "0.035", "COFINS": "0.1274", "PIS": "0.0276", "CPP": "0.42", "ICMS": "0.335"}}, {"faixa": 5, "rbt12Ate": "3600000.00", "aliquotaNominal": "0.143", "deduzir": "87300.00", "reparticao": {"IRPJ": "0.055", "CSLL": "0.035", "COFINS": "0.1274", "PIS": "0.0276", "CPP": "0.42", "ICMS": "0.335"}}, {"faixa": 6, "rbt12Ate": "4800000.00", "aliquotaNominal": "0.19", "deduzir": "378000.00", "reparticao": {"IRPJ": "0.135", "CSLL": "0.10", "COFINS": "0.2827", "PIS": "0.0613", "CPP": "0.421", "ICMS": "0"}}]}$j$::jsonb),
+      (v_sid, 'anexo_II', 2, $j${"anexo": "II", "tributos": ["IRPJ", "CSLL", "COFINS", "PIS", "CPP", "IPI", "ICMS"], "faixas": [{"faixa": 1, "rbt12Ate": "180000.00", "aliquotaNominal": "0.045", "deduzir": "0", "reparticao": {"IRPJ": "0.055", "CSLL": "0.035", "COFINS": "0.1151", "PIS": "0.0249", "CPP": "0.375", "IPI": "0.075", "ICMS": "0.32"}}, {"faixa": 2, "rbt12Ate": "360000.00", "aliquotaNominal": "0.078", "deduzir": "5940.00", "reparticao": {"IRPJ": "0.055", "CSLL": "0.035", "COFINS": "0.1151", "PIS": "0.0249", "CPP": "0.375", "IPI": "0.075", "ICMS": "0.32"}}, {"faixa": 3, "rbt12Ate": "720000.00", "aliquotaNominal": "0.10", "deduzir": "13860.00", "reparticao": {"IRPJ": "0.055", "CSLL": "0.035", "COFINS": "0.1151", "PIS": "0.0249", "CPP": "0.375", "IPI": "0.075", "ICMS": "0.32"}}, {"faixa": 4, "rbt12Ate": "1800000.00", "aliquotaNominal": "0.112", "deduzir": "22500.00", "reparticao": {"IRPJ": "0.055", "CSLL": "0.035", "COFINS": "0.1151", "PIS": "0.0249", "CPP": "0.375", "IPI": "0.075", "ICMS": "0.32"}}, {"faixa": 5, "rbt12Ate": "3600000.00", "aliquotaNominal": "0.147", "deduzir": "85500.00", "reparticao": {"IRPJ": "0.055", "CSLL": "0.035", "COFINS": "0.1151", "PIS": "0.0249", "CPP": "0.375", "IPI": "0.075", "ICMS": "0.32"}}, {"faixa": 6, "rbt12Ate": "4800000.00", "aliquotaNominal": "0.30", "deduzir": "720000.00", "reparticao": {"IRPJ": "0.085", "CSLL": "0.075", "COFINS": "0.2096", "PIS": "0.0454", "CPP": "0.235", "IPI": "0.35", "ICMS": "0"}}]}$j$::jsonb),
+      (v_sid, 'anexo_III', 3, $j${"anexo": "III", "tributos": ["IRPJ", "CSLL", "COFINS", "PIS", "CPP", "ISS"], "faixas": [{"faixa": 1, "rbt12Ate": "180000.00", "aliquotaNominal": "0.06", "deduzir": "0", "reparticao": {"IRPJ": "0.04", "CSLL": "0.035", "COFINS": "0.1282", "PIS": "0.0278", "CPP": "0.434", "ISS": "0.335"}}, {"faixa": 2, "rbt12Ate": "360000.00", "aliquotaNominal": "0.112", "deduzir": "9360.00", "reparticao": {"IRPJ": "0.04", "CSLL": "0.035", "COFINS": "0.1405", "PIS": "0.0305", "CPP": "0.434", "ISS": "0.32"}}, {"faixa": 3, "rbt12Ate": "720000.00", "aliquotaNominal": "0.135", "deduzir": "17640.00", "reparticao": {"IRPJ": "0.04", "CSLL": "0.035", "COFINS": "0.1364", "PIS": "0.0296", "CPP": "0.434", "ISS": "0.325"}}, {"faixa": 4, "rbt12Ate": "1800000.00", "aliquotaNominal": "0.16", "deduzir": "35640.00", "reparticao": {"IRPJ": "0.04", "CSLL": "0.035", "COFINS": "0.1364", "PIS": "0.0296", "CPP": "0.434", "ISS": "0.325"}}, {"faixa": 5, "rbt12Ate": "3600000.00", "aliquotaNominal": "0.21", "deduzir": "125640.00", "reparticao": {"IRPJ": "0.04", "CSLL": "0.035", "COFINS": "0.1282", "PIS": "0.0278", "CPP": "0.434", "ISS": "0.335"}}, {"faixa": 6, "rbt12Ate": "4800000.00", "aliquotaNominal": "0.33", "deduzir": "648000.00", "reparticao": {"IRPJ": "0.35", "CSLL": "0.15", "COFINS": "0.1603", "PIS": "0.0347", "CPP": "0.305", "ISS": "0"}}], "tetoIss": {"faixa": 5, "limiarAliquotaEfetiva": "0.14925373134", "issEfetivoFixo": "0.05", "coefExcedente": {"IRPJ": "0.0602", "CSLL": "0.0526", "COFINS": "0.1928", "PIS": "0.0418", "CPP": "0.6526"}}}$j$::jsonb),
+      (v_sid, 'anexo_IV', 4, $j${"anexo": "IV", "tributos": ["IRPJ", "CSLL", "COFINS", "PIS", "ISS"], "faixas": [{"faixa": 1, "rbt12Ate": "180000.00", "aliquotaNominal": "0.045", "deduzir": "0", "reparticao": {"IRPJ": "0.188", "CSLL": "0.152", "COFINS": "0.1767", "PIS": "0.0383", "ISS": "0.445"}}, {"faixa": 2, "rbt12Ate": "360000.00", "aliquotaNominal": "0.09", "deduzir": "8100.00", "reparticao": {"IRPJ": "0.198", "CSLL": "0.152", "COFINS": "0.2055", "PIS": "0.0445", "ISS": "0.40"}}, {"faixa": 3, "rbt12Ate": "720000.00", "aliquotaNominal": "0.102", "deduzir": "12420.00", "reparticao": {"IRPJ": "0.208", "CSLL": "0.152", "COFINS": "0.1973", "PIS": "0.0427", "ISS": "0.40"}}, {"faixa": 4, "rbt12Ate": "1800000.00", "aliquotaNominal": "0.14", "deduzir": "39780.00", "reparticao": {"IRPJ": "0.178", "CSLL": "0.192", "COFINS": "0.189", "PIS": "0.041", "ISS": "0.40"}}, {"faixa": 5, "rbt12Ate": "3600000.00", "aliquotaNominal": "0.22", "deduzir": "183780.00", "reparticao": {"IRPJ": "0.188", "CSLL": "0.192", "COFINS": "0.1808", "PIS": "0.0392", "ISS": "0.40"}}, {"faixa": 6, "rbt12Ate": "4800000.00", "aliquotaNominal": "0.33", "deduzir": "828000.00", "reparticao": {"IRPJ": "0.535", "CSLL": "0.215", "COFINS": "0.2055", "PIS": "0.0445", "ISS": "0"}}], "tetoIss": {"faixa": 5, "limiarAliquotaEfetiva": "0.125", "issEfetivoFixo": "0.05", "coefExcedente": {"IRPJ": "0.3133", "CSLL": "0.32", "COFINS": "0.3013", "PIS": "0.0654"}}}$j$::jsonb),
+      (v_sid, 'anexo_V', 5, $j${"anexo": "V", "tributos": ["IRPJ", "CSLL", "COFINS", "PIS", "CPP", "ISS"], "faixas": [{"faixa": 1, "rbt12Ate": "180000.00", "aliquotaNominal": "0.155", "deduzir": "0", "reparticao": {"IRPJ": "0.25", "CSLL": "0.15", "COFINS": "0.141", "PIS": "0.0305", "CPP": "0.2885", "ISS": "0.14"}}, {"faixa": 2, "rbt12Ate": "360000.00", "aliquotaNominal": "0.18", "deduzir": "4500.00", "reparticao": {"IRPJ": "0.23", "CSLL": "0.15", "COFINS": "0.141", "PIS": "0.0305", "CPP": "0.2785", "ISS": "0.17"}}, {"faixa": 3, "rbt12Ate": "720000.00", "aliquotaNominal": "0.195", "deduzir": "9900.00", "reparticao": {"IRPJ": "0.24", "CSLL": "0.15", "COFINS": "0.1492", "PIS": "0.0323", "CPP": "0.2385", "ISS": "0.19"}}, {"faixa": 4, "rbt12Ate": "1800000.00", "aliquotaNominal": "0.205", "deduzir": "17100.00", "reparticao": {"IRPJ": "0.21", "CSLL": "0.15", "COFINS": "0.1574", "PIS": "0.0341", "CPP": "0.2385", "ISS": "0.21"}}, {"faixa": 5, "rbt12Ate": "3600000.00", "aliquotaNominal": "0.23", "deduzir": "62100.00", "reparticao": {"IRPJ": "0.23", "CSLL": "0.125", "COFINS": "0.141", "PIS": "0.0305", "CPP": "0.2385", "ISS": "0.235"}}, {"faixa": 6, "rbt12Ate": "4800000.00", "aliquotaNominal": "0.305", "deduzir": "540000.00", "reparticao": {"IRPJ": "0.35", "CSLL": "0.155", "COFINS": "0.1644", "PIS": "0.0356", "CPP": "0.295", "ISS": "0"}}]}$j$::jsonb);
+
+    update precificacao.parameter_sets
+       set status = 'publicado', checksum = '59268ed5bdd8b6c0fae1241cbcaafebf', published_at = now()
+     where id = v_sid;
+  end if;
+end $$;
+
+

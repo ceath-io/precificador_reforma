@@ -1,0 +1,2256 @@
+[
+  {
+    "lado": "hoje",
+    "custo": {
+      "avisos": [
+        "override de crédito (hoje) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+      ],
+      "memoria": [
+        {
+          "valor": "PRESUMIDO",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "100.00",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "custo bruto 100.00 (valor pago ao fornecedor)",
+            "override humano: credita ICMS 0.00 + PIS 0.00 + COFINS 0.00 destacados (BR-104; IPI/ST nunca no comércio)",
+            "custo líquido = 100.00 − 0.00 = 100.00"
+          ],
+          "creditos": [],
+          "override": true,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "100.00",
+          "custoLiquido": "100.00"
+        }
+      ],
+      "custoLiquido": "100.00",
+      "creditosTotal": "0.00",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0.25 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "291.12",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "49.49",
+          "rotulo": "Tributo ICMS (no preço)"
+        },
+        {
+          "valor": "10.63",
+          "rotulo": "Tributo PISCOFINS (no preço)"
+        },
+        {
+          "valor": "291.12",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "60.12",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "231.00",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "58.22",
+          "rotulo": "Comissão (0.2 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "72.78",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0.25",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0.25",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "58.22",
+      "totalNota": "291.12",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "72.78",
+      "precoEconomico": "291.12",
+      "receitaLiquida": "231.00",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "49.49",
+          "codigo": "ICMS",
+          "aliquotaPct": "17,00"
+        },
+        {
+          "valor": "10.63",
+          "codigo": "PISCOFINS",
+          "aliquotaPct": "3,65"
+        }
+      ],
+      "tributosPorFora": [],
+      "margemSobreTotalPct": "25,00",
+      "totalTributosNoPreco": "60.12",
+      "totalTributosPorFora": "0.00",
+      "margemSobrePrecoEconomicoPct": "25,00"
+    },
+    "avisos": [
+      "override de crédito (hoje) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+    ],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "ICMS",
+        "aliquotaPct": "17,00",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@1"
+      },
+      {
+        "modo": "INCLUDED",
+        "codigo": "PISCOFINS",
+        "aliquotaPct": "3,65",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@1"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado hoje · vendedor PRESUMIDO",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o ICMS destacado no preço (§5.5)",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "49.49",
+          "rotulo": "Crédito ICMS"
+        },
+        {
+          "valor": "crédito NÃO-CUMULATIVO do adquirente no Lucro Real = preço econômico × alíquota do adquirente (Lei 10.833 art. 3º §1º — independe do regime do vendedor; ADI RFB 15/2007) [DP-8]",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.0925",
+          "rotulo": "Alíquota PIS/COFINS do adquirente (injetada)"
+        },
+        {
+          "valor": "26.93",
+          "rotulo": "Crédito PIS/COFINS do adquirente"
+        },
+        {
+          "valor": "76.42",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "214.70",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "76.42",
+      "custoCompradorLiquido": "214.70"
+    }
+  },
+  {
+    "ano": 2026,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [
+        "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+      ],
+      "memoria": [
+        {
+          "valor": "2026",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "PRESUMIDO (regular na reforma)",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "não",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "100.00",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 100.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 NÃO saem (vigentes no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 100.00 − 0.00 × repasse 1 = 100.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 100.00 × 0 (alíquota do ano 2026, injetada) = 0.00",
+            "custo bruto = base 100.00 + IBS/CBS 0.00 = 100.00",
+            "crédito IBSCBS 0.00 — override humano: crédito de IBS/CBS (BR-104)",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 1 = 0.00; PIS/COFINS vigentes = 0.00 + 0.00 — matriz §4.1 sobre o remanescente",
+            "override humano: credita ICMS 0.00 + PIS 0.00 + COFINS 0.00 remanescentes (BR-104; IPI/ST nunca no comércio)",
+            "custo líquido = 100.00 − 0.00 = 100.00"
+          ],
+          "creditos": [],
+          "override": true,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "100.00",
+          "custoLiquido": "100.00",
+          "baseEconomica": "100.00"
+        }
+      ],
+      "custoLiquido": "100.00",
+      "creditosTotal": "0.00",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "0.00"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0.25 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "291.12",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "49.49",
+          "rotulo": "Tributo ICMS (no preço)"
+        },
+        {
+          "valor": "10.63",
+          "rotulo": "Tributo PISCOFINS (no preço)"
+        },
+        {
+          "valor": "291.12",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "60.12",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "231.00",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "58.22",
+          "rotulo": "Comissão (0.2 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "72.78",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0.25",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0.25",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "58.22",
+      "totalNota": "291.12",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "72.78",
+      "precoEconomico": "291.12",
+      "receitaLiquida": "231.00",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "49.49",
+          "codigo": "ICMS",
+          "aliquotaPct": "17,00"
+        },
+        {
+          "valor": "10.63",
+          "codigo": "PISCOFINS",
+          "aliquotaPct": "3,65"
+        }
+      ],
+      "tributosPorFora": [],
+      "margemSobreTotalPct": "25,00",
+      "totalTributosNoPreco": "60.12",
+      "totalTributosPorFora": "0.00",
+      "margemSobrePrecoEconomicoPct": "25,00"
+    },
+    "avisos": [
+      "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\"",
+      "ano-teste: IBS/CBS compensável — coluna equivale a HOJE"
+    ],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "ICMS",
+        "aliquotaPct": "17,00",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@1"
+      },
+      {
+        "modo": "INCLUDED",
+        "codigo": "PISCOFINS",
+        "aliquotaPct": "3,65",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@1"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor PRESUMIDO",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o ICMS INCLUDED remanescente na transição — mesma regra de hoje (§5.5)",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "49.49",
+          "rotulo": "Crédito ICMS"
+        },
+        {
+          "valor": "crédito NÃO-CUMULATIVO do adquirente no Lucro Real = preço econômico × alíquota do adquirente (Lei 10.833 art. 3º §1º — independe do regime do vendedor; ADI RFB 15/2007) [DP-8]",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.0925",
+          "rotulo": "Alíquota PIS/COFINS do adquirente (injetada)"
+        },
+        {
+          "valor": "26.93",
+          "rotulo": "Crédito PIS/COFINS do adquirente"
+        },
+        {
+          "valor": "76.42",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "214.70",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "76.42",
+      "custoCompradorLiquido": "214.70"
+    }
+  },
+  {
+    "ano": 2027,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [
+        "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+      ],
+      "memoria": [
+        {
+          "valor": "2027",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "PRESUMIDO (regular na reforma)",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.085",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "108.50",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "8.50",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "8.50",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "108.50",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 100.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 100.00 − 0.00 × repasse 1 = 100.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 100.00 × 0.085 (alíquota do ano 2027, injetada) = 8.50",
+            "custo bruto = base 100.00 + IBS/CBS 8.50 = 108.50",
+            "crédito IBSCBS 8.50 — override humano: crédito de IBS/CBS (BR-104)",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 1 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "override humano: credita ICMS 0.00 + PIS 0.00 + COFINS 0.00 remanescentes (BR-104; IPI/ST nunca no comércio)",
+            "custo líquido = 108.50 − 8.50 = 100.00"
+          ],
+          "creditos": [
+            {
+              "regra": "override humano: crédito de IBS/CBS (BR-104)",
+              "valor": "8.50",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": true,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "108.50",
+          "custoLiquido": "100.00",
+          "baseEconomica": "100.00"
+        }
+      ],
+      "custoLiquido": "100.00",
+      "creditosTotal": "8.50",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "8.50"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0.25 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "263.16",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "44.74",
+          "rotulo": "Tributo ICMS (no preço)"
+        },
+        {
+          "valor": "0.26",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "22.11",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "285.53",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "44.74",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "22.37",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "218.42",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "52.63",
+          "rotulo": "Comissão (0.2 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "65.79",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0.25",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0.2304136168",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "52.63",
+      "totalNota": "285.53",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "65.79",
+      "precoEconomico": "263.16",
+      "receitaLiquida": "218.42",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "44.74",
+          "codigo": "ICMS",
+          "aliquotaPct": "17,00"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "0.26",
+          "codigo": "IBS",
+          "aliquotaPct": "0,10"
+        },
+        {
+          "valor": "22.11",
+          "codigo": "CBS",
+          "aliquotaPct": "8,40"
+        }
+      ],
+      "margemSobreTotalPct": "23,0414",
+      "totalTributosNoPreco": "44.74",
+      "totalTributosPorFora": "22.37",
+      "margemSobrePrecoEconomicoPct": "25,00"
+    },
+    "avisos": [
+      "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+    ],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "ICMS",
+        "aliquotaPct": "17,00",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@2"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "0,10",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@2"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,40",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@2"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor PRESUMIDO",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o ICMS INCLUDED remanescente na transição — mesma regra de hoje (§5.5)",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "44.74",
+          "rotulo": "Crédito ICMS"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.00 (PIS/COFINS extintos na coluna — §5.3)",
+          "rotulo": "Crédito PIS/COFINS do adquirente"
+        },
+        {
+          "valor": "67.11",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "218.42",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "67.11",
+      "custoCompradorLiquido": "218.42"
+    }
+  },
+  {
+    "ano": 2028,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [
+        "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+      ],
+      "memoria": [
+        {
+          "valor": "2028",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "PRESUMIDO (regular na reforma)",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.085",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "108.50",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "8.50",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "8.50",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "108.50",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 100.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 100.00 − 0.00 × repasse 1 = 100.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 100.00 × 0.085 (alíquota do ano 2028, injetada) = 8.50",
+            "custo bruto = base 100.00 + IBS/CBS 8.50 = 108.50",
+            "crédito IBSCBS 8.50 — override humano: crédito de IBS/CBS (BR-104)",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 1 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "override humano: credita ICMS 0.00 + PIS 0.00 + COFINS 0.00 remanescentes (BR-104; IPI/ST nunca no comércio)",
+            "custo líquido = 108.50 − 8.50 = 100.00"
+          ],
+          "creditos": [
+            {
+              "regra": "override humano: crédito de IBS/CBS (BR-104)",
+              "valor": "8.50",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": true,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "108.50",
+          "custoLiquido": "100.00",
+          "baseEconomica": "100.00"
+        }
+      ],
+      "custoLiquido": "100.00",
+      "creditosTotal": "8.50",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "8.50"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0.25 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "263.16",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "44.74",
+          "rotulo": "Tributo ICMS (no preço)"
+        },
+        {
+          "valor": "0.26",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "22.11",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "285.53",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "44.74",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "22.37",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "218.42",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "52.63",
+          "rotulo": "Comissão (0.2 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "65.79",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0.25",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0.2304136168",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "52.63",
+      "totalNota": "285.53",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "65.79",
+      "precoEconomico": "263.16",
+      "receitaLiquida": "218.42",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "44.74",
+          "codigo": "ICMS",
+          "aliquotaPct": "17,00"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "0.26",
+          "codigo": "IBS",
+          "aliquotaPct": "0,10"
+        },
+        {
+          "valor": "22.11",
+          "codigo": "CBS",
+          "aliquotaPct": "8,40"
+        }
+      ],
+      "margemSobreTotalPct": "23,0414",
+      "totalTributosNoPreco": "44.74",
+      "totalTributosPorFora": "22.37",
+      "margemSobrePrecoEconomicoPct": "25,00"
+    },
+    "avisos": [
+      "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+    ],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "ICMS",
+        "aliquotaPct": "17,00",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@2"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "0,10",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@2"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,40",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@2"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor PRESUMIDO",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o ICMS INCLUDED remanescente na transição — mesma regra de hoje (§5.5)",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "44.74",
+          "rotulo": "Crédito ICMS"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.00 (PIS/COFINS extintos na coluna — §5.3)",
+          "rotulo": "Crédito PIS/COFINS do adquirente"
+        },
+        {
+          "valor": "67.11",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "218.42",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "67.11",
+      "custoCompradorLiquido": "218.42"
+    }
+  },
+  {
+    "ano": 2029,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [
+        "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+      ],
+      "memoria": [
+        {
+          "valor": "2029",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "PRESUMIDO (regular na reforma)",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.1035",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0.1",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "110.35",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "10.35",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "10.35",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "110.35",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 100.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0.1 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 100.00 − 0.00 × repasse 1 = 100.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 100.00 × 0.1035 (alíquota do ano 2029, injetada) = 10.35",
+            "custo bruto = base 100.00 + IBS/CBS 10.35 = 110.35",
+            "crédito IBSCBS 10.35 — override humano: crédito de IBS/CBS (BR-104)",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 0.9 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "override humano: credita ICMS 0.00 + PIS 0.00 + COFINS 0.00 remanescentes (BR-104; IPI/ST nunca no comércio)",
+            "custo líquido = 110.35 − 10.35 = 100.00"
+          ],
+          "creditos": [
+            {
+              "regra": "override humano: crédito de IBS/CBS (BR-104)",
+              "valor": "10.35",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": true,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "110.35",
+          "custoLiquido": "100.00",
+          "baseEconomica": "100.00"
+        }
+      ],
+      "custoLiquido": "100.00",
+      "creditosTotal": "10.35",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "10.35"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0.25 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "251.89",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "38.54",
+          "rotulo": "Tributo ICMS (no preço)"
+        },
+        {
+          "valor": "4.66",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "21.41",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "277.96",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "38.54",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "26.07",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "213.35",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "50.38",
+          "rotulo": "Comissão (0.2 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "62.97",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0.249990075",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0.2265433875",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "50.38",
+      "totalNota": "277.96",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "62.97",
+      "precoEconomico": "251.89",
+      "receitaLiquida": "213.35",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "38.54",
+          "codigo": "ICMS",
+          "aliquotaPct": "15,30"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "4.66",
+          "codigo": "IBS",
+          "aliquotaPct": "1,85"
+        },
+        {
+          "valor": "21.41",
+          "codigo": "CBS",
+          "aliquotaPct": "8,50"
+        }
+      ],
+      "margemSobreTotalPct": "22,6543",
+      "totalTributosNoPreco": "38.54",
+      "totalTributosPorFora": "26.07",
+      "margemSobrePrecoEconomicoPct": "24,999"
+    },
+    "avisos": [
+      "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+    ],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "ICMS",
+        "aliquotaPct": "15,30",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@3"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "1,85",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@3"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@3"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor PRESUMIDO",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o ICMS INCLUDED remanescente na transição — mesma regra de hoje (§5.5)",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "38.54",
+          "rotulo": "Crédito ICMS"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.00 (PIS/COFINS extintos na coluna — §5.3)",
+          "rotulo": "Crédito PIS/COFINS do adquirente"
+        },
+        {
+          "valor": "64.61",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "213.35",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "64.61",
+      "custoCompradorLiquido": "213.35"
+    }
+  },
+  {
+    "ano": 2030,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [
+        "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+      ],
+      "memoria": [
+        {
+          "valor": "2030",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "PRESUMIDO (regular na reforma)",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.122",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0.2",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "112.20",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "12.20",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "12.20",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "112.20",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 100.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0.2 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 100.00 − 0.00 × repasse 1 = 100.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 100.00 × 0.122 (alíquota do ano 2030, injetada) = 12.20",
+            "custo bruto = base 100.00 + IBS/CBS 12.20 = 112.20",
+            "crédito IBSCBS 12.20 — override humano: crédito de IBS/CBS (BR-104)",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 0.8 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "override humano: credita ICMS 0.00 + PIS 0.00 + COFINS 0.00 remanescentes (BR-104; IPI/ST nunca no comércio)",
+            "custo líquido = 112.20 − 12.20 = 100.00"
+          ],
+          "creditos": [
+            {
+              "regra": "override humano: crédito de IBS/CBS (BR-104)",
+              "valor": "12.20",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": true,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "112.20",
+          "custoLiquido": "100.00",
+          "baseEconomica": "100.00"
+        }
+      ],
+      "custoLiquido": "100.00",
+      "creditosTotal": "12.20",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "12.20"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0.25 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "241.55",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "32.85",
+          "rotulo": "Tributo ICMS (no preço)"
+        },
+        {
+          "valor": "8.94",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "20.53",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "271.01",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "32.85",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "29.47",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "208.70",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "48.31",
+          "rotulo": "Comissão (0.2 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "60.39",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0.2500103498",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0.2228331058",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "48.31",
+      "totalNota": "271.01",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "60.39",
+      "precoEconomico": "241.55",
+      "receitaLiquida": "208.70",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "32.85",
+          "codigo": "ICMS",
+          "aliquotaPct": "13,60"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "8.94",
+          "codigo": "IBS",
+          "aliquotaPct": "3,70"
+        },
+        {
+          "valor": "20.53",
+          "codigo": "CBS",
+          "aliquotaPct": "8,50"
+        }
+      ],
+      "margemSobreTotalPct": "22,2833",
+      "totalTributosNoPreco": "32.85",
+      "totalTributosPorFora": "29.47",
+      "margemSobrePrecoEconomicoPct": "25,001"
+    },
+    "avisos": [
+      "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+    ],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "ICMS",
+        "aliquotaPct": "13,60",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@4"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "3,70",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@4"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@4"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor PRESUMIDO",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o ICMS INCLUDED remanescente na transição — mesma regra de hoje (§5.5)",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "32.85",
+          "rotulo": "Crédito ICMS"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.00 (PIS/COFINS extintos na coluna — §5.3)",
+          "rotulo": "Crédito PIS/COFINS do adquirente"
+        },
+        {
+          "valor": "62.32",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "208.69",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "62.32",
+      "custoCompradorLiquido": "208.69"
+    }
+  },
+  {
+    "ano": 2031,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [
+        "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+      ],
+      "memoria": [
+        {
+          "valor": "2031",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "PRESUMIDO (regular na reforma)",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.1405",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0.3",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "114.05",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "14.05",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "14.05",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "114.05",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 100.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0.3 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 100.00 − 0.00 × repasse 1 = 100.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 100.00 × 0.1405 (alíquota do ano 2031, injetada) = 14.05",
+            "custo bruto = base 100.00 + IBS/CBS 14.05 = 114.05",
+            "crédito IBSCBS 14.05 — override humano: crédito de IBS/CBS (BR-104)",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 0.7 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "override humano: credita ICMS 0.00 + PIS 0.00 + COFINS 0.00 remanescentes (BR-104; IPI/ST nunca no comércio)",
+            "custo líquido = 114.05 − 14.05 = 100.00"
+          ],
+          "creditos": [
+            {
+              "regra": "override humano: crédito de IBS/CBS (BR-104)",
+              "valor": "14.05",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": true,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "114.05",
+          "custoLiquido": "100.00",
+          "baseEconomica": "100.00"
+        }
+      ],
+      "custoLiquido": "100.00",
+      "creditosTotal": "14.05",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "14.05"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0.25 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "232.02",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "27.61",
+          "rotulo": "Tributo ICMS (no preço)"
+        },
+        {
+          "valor": "12.88",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "19.72",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "264.62",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "27.61",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "32.60",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "204.41",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "46.40",
+          "rotulo": "Comissão (0.2 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "58.01",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0.2500215499",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0.2192200136",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "46.40",
+      "totalNota": "264.62",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "58.01",
+      "precoEconomico": "232.02",
+      "receitaLiquida": "204.41",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "27.61",
+          "codigo": "ICMS",
+          "aliquotaPct": "11,90"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "12.88",
+          "codigo": "IBS",
+          "aliquotaPct": "5,55"
+        },
+        {
+          "valor": "19.72",
+          "codigo": "CBS",
+          "aliquotaPct": "8,50"
+        }
+      ],
+      "margemSobreTotalPct": "21,922",
+      "totalTributosNoPreco": "27.61",
+      "totalTributosPorFora": "32.60",
+      "margemSobrePrecoEconomicoPct": "25,0022"
+    },
+    "avisos": [
+      "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+    ],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "ICMS",
+        "aliquotaPct": "11,90",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@5"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "5,55",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@5"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@5"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor PRESUMIDO",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o ICMS INCLUDED remanescente na transição — mesma regra de hoje (§5.5)",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "27.61",
+          "rotulo": "Crédito ICMS"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.00 (PIS/COFINS extintos na coluna — §5.3)",
+          "rotulo": "Crédito PIS/COFINS do adquirente"
+        },
+        {
+          "valor": "60.21",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "204.41",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "60.21",
+      "custoCompradorLiquido": "204.41"
+    }
+  },
+  {
+    "ano": 2032,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [
+        "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+      ],
+      "memoria": [
+        {
+          "valor": "2032",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "PRESUMIDO (regular na reforma)",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.159",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "0.4",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "115.90",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "15.90",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos ICMS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos PIS"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Créditos COFINS"
+        },
+        {
+          "valor": "15.90",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "115.90",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 100.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 0.4 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 100.00 − 0.00 × repasse 1 = 100.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 100.00 × 0.159 (alíquota do ano 2032, injetada) = 15.90",
+            "custo bruto = base 100.00 + IBS/CBS 15.90 = 115.90",
+            "crédito IBSCBS 15.90 — override humano: crédito de IBS/CBS (BR-104)",
+            "créditos velhos remanescentes no ano (A1/§4.5): ICMS 0.00 × fração vigente 0.6 = 0.00; PIS/COFINS extintos no ano → 0.00 — matriz §4.1 sobre o remanescente",
+            "override humano: credita ICMS 0.00 + PIS 0.00 + COFINS 0.00 remanescentes (BR-104; IPI/ST nunca no comércio)",
+            "custo líquido = 115.90 − 15.90 = 100.00"
+          ],
+          "creditos": [
+            {
+              "regra": "override humano: crédito de IBS/CBS (BR-104)",
+              "valor": "15.90",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": true,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "115.90",
+          "custoLiquido": "100.00",
+          "baseEconomica": "100.00"
+        }
+      ],
+      "custoLiquido": "100.00",
+      "creditosTotal": "15.90",
+      "creditosPorTributo": {
+        "PIS": "0.00",
+        "ICMS": "0.00",
+        "COFINS": "0.00",
+        "IBSCBS": "15.90"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0.25 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "223.21",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "22.77",
+          "rotulo": "Tributo ICMS (no preço)"
+        },
+        {
+          "valor": "16.52",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "18.97",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "258.71",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "22.77",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "35.49",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "200.44",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "44.64",
+          "rotulo": "Comissão (0.2 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "55.80",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0.2499887998",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0.2156855166",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "44.64",
+      "totalNota": "258.71",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "55.80",
+      "precoEconomico": "223.21",
+      "receitaLiquida": "200.44",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [
+        {
+          "valor": "22.77",
+          "codigo": "ICMS",
+          "aliquotaPct": "10,20"
+        }
+      ],
+      "tributosPorFora": [
+        {
+          "valor": "16.52",
+          "codigo": "IBS",
+          "aliquotaPct": "7,40"
+        },
+        {
+          "valor": "18.97",
+          "codigo": "CBS",
+          "aliquotaPct": "8,50"
+        }
+      ],
+      "margemSobreTotalPct": "21,5686",
+      "totalTributosNoPreco": "22.77",
+      "totalTributosPorFora": "35.49",
+      "margemSobrePrecoEconomicoPct": "24,9989"
+    },
+    "avisos": [
+      "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+    ],
+    "regras": [
+      {
+        "modo": "INCLUDED",
+        "codigo": "ICMS",
+        "aliquotaPct": "10,20",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@6"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "7,40",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@6"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@6"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor PRESUMIDO",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o ICMS INCLUDED remanescente na transição — mesma regra de hoje (§5.5)",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "22.77",
+          "rotulo": "Crédito ICMS"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.00 (PIS/COFINS extintos na coluna — §5.3)",
+          "rotulo": "Crédito PIS/COFINS do adquirente"
+        },
+        {
+          "valor": "58.26",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "200.45",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "58.26",
+      "custoCompradorLiquido": "200.45"
+    }
+  },
+  {
+    "ano": 2033,
+    "lado": "reforma",
+    "custo": {
+      "avisos": [
+        "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+      ],
+      "memoria": [
+        {
+          "valor": "2033",
+          "rotulo": "Ano"
+        },
+        {
+          "valor": "PRESUMIDO (regular na reforma)",
+          "rotulo": "Regime do vendedor"
+        },
+        {
+          "valor": "0.27",
+          "rotulo": "Alíquota IBS/CBS (injetada)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Repasse do fornecedor (DP-2)"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração creditável — fornecedor Simples por dentro"
+        },
+        {
+          "valor": "1",
+          "rotulo": "Fração do ICMS que sai no ano (ADCT 128)"
+        },
+        {
+          "valor": "sim",
+          "rotulo": "PIS/COFINS/IPI saem no ano (§5.3)"
+        },
+        {
+          "valor": "127.00",
+          "rotulo": "Custo bruto"
+        },
+        {
+          "valor": "27.00",
+          "rotulo": "Créditos IBSCBS"
+        },
+        {
+          "valor": "27.00",
+          "rotulo": "Créditos (total)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido"
+        }
+      ],
+      "custoBruto": "127.00",
+      "componentes": [
+        {
+          "tipo": "mercadoria_revenda",
+          "memoria": [
+            "valor bruto 100.00 (compra de hoje)",
+            "tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS 0.00 + COFINS 0.00 + IPI 0.00 saem (extintos no ano) = 0.00; (ICMS 0.00 + ICMS-ST 0.00) × fração que sai 1 (ADCT 128) = 0.00; total 0.00",
+            "base econômica = 100.00 − 0.00 × repasse 1 = 100.00 (§4.4 DP-2)",
+            "IBS/CBS por fora = 100.00 × 0.27 (alíquota do ano 2033, injetada) = 27.00",
+            "custo bruto = base 100.00 + IBS/CBS 27.00 = 127.00",
+            "crédito IBSCBS 27.00 — override humano: crédito de IBS/CBS (BR-104)",
+            "custo líquido = 127.00 − 27.00 = 100.00"
+          ],
+          "creditos": [
+            {
+              "regra": "override humano: crédito de IBS/CBS (BR-104)",
+              "valor": "27.00",
+              "tributo": "IBSCBS"
+            }
+          ],
+          "override": true,
+          "descricao": "Mercadoria (edite)",
+          "custoBruto": "127.00",
+          "custoLiquido": "100.00",
+          "baseEconomica": "100.00"
+        }
+      ],
+      "custoLiquido": "100.00",
+      "creditosTotal": "27.00",
+      "creditosPorTributo": {
+        "IBSCBS": "27.00"
+      }
+    },
+    "preco": {
+      "memoria": [
+        {
+          "valor": "keep_margin_percent (margem-alvo 0.25 no divisor — BR-105)",
+          "rotulo": "Objetivo"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo econômico"
+        },
+        {
+          "valor": "181.82",
+          "rotulo": "Preço econômico"
+        },
+        {
+          "valor": "33.64",
+          "rotulo": "Tributo IBS (por fora)"
+        },
+        {
+          "valor": "15.45",
+          "rotulo": "Tributo CBS (por fora)"
+        },
+        {
+          "valor": "230.91",
+          "rotulo": "Total da operação"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Σ tributos no preço"
+        },
+        {
+          "valor": "49.09",
+          "rotulo": "Σ tributos por fora"
+        },
+        {
+          "valor": "181.82",
+          "rotulo": "Receita líquida (preço econômico − Σ no preço)"
+        },
+        {
+          "valor": "36.36",
+          "rotulo": "Comissão (0.2 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Taxa financeira (0 × preço econômico)"
+        },
+        {
+          "valor": "0.00",
+          "rotulo": "Rateio de fixas (0 × preço econômico)"
+        },
+        {
+          "valor": "100.00",
+          "rotulo": "Custo líquido do vendedor"
+        },
+        {
+          "valor": "45.46",
+          "rotulo": "Lucro unitário (receita líquida − comercial − custo líquido)"
+        },
+        {
+          "valor": "0.2500274997",
+          "rotulo": "Margem s/ preço econômico (BR-105)"
+        },
+        {
+          "valor": "0.1968732407",
+          "rotulo": "Margem s/ total da nota (informativa)"
+        }
+      ],
+      "comissao": "36.36",
+      "totalNota": "230.91",
+      "rateioFixas": "0.00",
+      "lucroUnitario": "45.46",
+      "precoEconomico": "181.82",
+      "receitaLiquida": "181.82",
+      "taxaFinanceira": "0.00",
+      "tributosNoPreco": [],
+      "tributosPorFora": [
+        {
+          "valor": "33.64",
+          "codigo": "IBS",
+          "aliquotaPct": "18,50"
+        },
+        {
+          "valor": "15.45",
+          "codigo": "CBS",
+          "aliquotaPct": "8,50"
+        }
+      ],
+      "margemSobreTotalPct": "19,6873",
+      "totalTributosNoPreco": "0.00",
+      "totalTributosPorFora": "49.09",
+      "margemSobrePrecoEconomicoPct": "25,0027"
+    },
+    "avisos": [
+      "override de crédito (reforma) em uso — decisão humana, não derivada (BR-104): \"Mercadoria (edite)\""
+    ],
+    "regras": [
+      {
+        "modo": "OUTSIDE",
+        "codigo": "IBS",
+        "aliquotaPct": "18,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@7"
+      },
+      {
+        "modo": "OUTSIDE",
+        "codigo": "CBS",
+        "aliquotaPct": "8,50",
+        "ruleVersion": "PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@7"
+      }
+    ],
+    "comprador": {
+      "memoria": [
+        {
+          "valor": "b2b / REGULAR · lado reforma · vendedor PRESUMIDO",
+          "rotulo": "Comprador"
+        },
+        {
+          "valor": "cliente REGULAR credita o IBS/CBS por fora integralmente (LC 214 art. 47): Σ IBS + CBS",
+          "rotulo": "Regra"
+        },
+        {
+          "valor": "0.00 (PIS/COFINS extintos na coluna — §5.3)",
+          "rotulo": "Crédito PIS/COFINS do adquirente"
+        },
+        {
+          "valor": "49.09",
+          "rotulo": "Crédito do comprador"
+        },
+        {
+          "valor": "181.82",
+          "rotulo": "Custo líquido do comprador (total da nota − crédito)"
+        }
+      ],
+      "creditoComprador": "49.09",
+      "custoCompradorLiquido": "181.82"
+    }
+  }
+]

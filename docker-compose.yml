@@ -1,0 +1,37 @@
+# Desenvolvimento local: só o banco. `npm run db:up` sobe; os dados ficam no volume `pgdata`.
+# Produção: veja docs/deploy.md (perfil `app` sobe também a aplicação a partir do Dockerfile).
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: precificacao
+      POSTGRES_PASSWORD: precificacao
+      POSTGRES_DB: precificacao
+      TZ: America/Sao_Paulo
+      PGTZ: America/Sao_Paulo
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U precificacao -d precificacao"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    profiles: ["app"]
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://precificacao:precificacao@db:5432/precificacao
+      NODE_ENV: production
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+volumes:
+  pgdata:

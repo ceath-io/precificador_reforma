@@ -1,0 +1,396 @@
+@import "tailwindcss";
+
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════
+ * Design system InovaSala — aplicação de trabalho (modo "Operate"). Fonte da verdade: DESIGN.md.
+ *
+ * A marca InovaSala é preto profundo + laranja. Na tela de trabalho ela vive nos DETALHES: o cabeçalho é
+ * sempre preto (nos dois temas), o laranja marca ação primária, seleção e foco — nunca decoração.
+ *
+ * Tokens consumidos pelo código portado do sistema de origem (não renomear): --bg --fg --surface --surface-2
+ * --border --muted --accent. Novos: --accent-strong / --accent-fg (botão primário), --header-*, estados.
+ *
+ * Contraste medido (WCAG 2.1):
+ *   claro  — --fg/--bg 18,2:1 · --muted sobre branco 7,6:1 e sobre --surface-2 6,6:1 ·
+ *            --accent #c2410c sobre branco 5,2:1, sobre --bg 4,8:1, sobre --accent-soft 4,7:1
+ *   escuro — --fg/--bg 18,7:1 · --muted sobre --surface 7,7:1 · --accent #fb923c sobre --surface 8,6:1
+ *   botão  — #0a0a0a sobre #f97316: 7,1:1; no hover (#ea580c) 5,6:1 (laranja da marca + texto preto)
+ *   O laranja #f97316 NUNCA é texto no tema claro (2,8:1 sobre branco) — para isso existe --accent.
+ * ═══════════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* Tema escuro: classe .dark (escolha explícita) OU preferência do sistema quando não há escolha
+ * (html sem data-theme). Assim o `dark:` do Tailwind funciona no modo "sistema" sem script. */
+@custom-variant dark {
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(html:not([data-theme]), html:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-bricolage), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+
+  --color-bg: var(--bg);
+  --color-fg: var(--fg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-fg: var(--accent-fg);
+}
+
+@theme {
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+}
+
+/* ── Tema CLARO (padrão) ─────────────────────────────────────────────────────────────────────── */
+:root {
+  color-scheme: light;
+  --bg:            #f7f5f2;   /* papel quente — o laranja descansa melhor sobre ele que sobre cinza frio */
+  --fg:            #0c0a09;
+  --surface:       #ffffff;
+  --surface-2:     #f1eeea;   /* segunda camada: cabeçalho de tabela, faixas, painéis */
+  --border:        #e2ddd6;
+  --border-strong: #cfc8bf;
+  --muted:         #57534e;
+  --accent:        #c2410c;   /* laranja como TEXTO/borda (AA sobre branco) */
+  --accent-strong: #f97316;   /* laranja da marca como PREENCHIMENTO */
+  --accent-fg:     #0a0a0a;   /* texto sobre o laranja */
+  --accent-soft:   #fff1e6;   /* realce de linha/seleção */
+  --focus:         #f97316;
+
+  --header-bg:     #050505;
+  --header-fg:     #f5f5f4;
+  --header-muted:  #a8a29e;
+  --header-border: #1c1917;
+
+  --ok-bg: #ecfdf3;   --ok-fg: #166534;   --ok-border: #bbf7d0;
+  --warn-bg: #fff7e6; --warn-fg: #8a4b06; --warn-border: #fcd9a0;
+  --err-bg: #fef2f2;  --err-fg: #b42318;  --err-border: #fecaca;
+
+  --sombra-1: 0 1px 2px rgb(12 10 9 / 0.06), 0 1px 1px rgb(12 10 9 / 0.04);
+  --sombra-2: 0 8px 24px -8px rgb(12 10 9 / 0.18), 0 2px 6px rgb(12 10 9 / 0.06);
+}
+
+/* ── Tema ESCURO (a casa da InovaSala) ───────────────────────────────────────────────────────── */
+.dark {
+  color-scheme: dark;
+  --bg:            #050505;
+  --fg:            #f5f5f4;
+  --surface:       #0d0d0d;
+  --surface-2:     #141414;
+  --border:        #232323;
+  --border-strong: #333333;
+  --muted:         #a8a29e;
+  --accent:        #fb923c;
+  --accent-strong: #f97316;
+  --accent-fg:     #0a0a0a;
+  --accent-soft:   #2a1608;
+  --focus:         #fb923c;
+
+  --header-bg:     #000000;
+  --header-fg:     #f5f5f4;
+  --header-muted:  #a8a29e;
+  --header-border: #1a1a1a;
+
+  --ok-bg: #0b2416;   --ok-fg: #86efac;   --ok-border: #14532d;
+  --warn-bg: #2a1a05; --warn-fg: #fcd34d; --warn-border: #713f12;
+  --err-bg: #2a0b0b;  --err-fg: #fca5a5;  --err-border: #7f1d1d;
+
+  --sombra-1: 0 1px 2px rgb(0 0 0 / 0.5);
+  --sombra-2: 0 12px 32px -12px rgb(0 0 0 / 0.8), 0 2px 8px rgb(0 0 0 / 0.5);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) {
+    color-scheme: dark;
+    --bg:            #050505;
+    --fg:            #f5f5f4;
+    --surface:       #0d0d0d;
+    --surface-2:     #141414;
+    --border:        #232323;
+    --border-strong: #333333;
+    --muted:         #a8a29e;
+    --accent:        #fb923c;
+    --accent-strong: #f97316;
+    --accent-fg:     #0a0a0a;
+    --accent-soft:   #2a1608;
+    --focus:         #fb923c;
+
+    --header-bg:     #000000;
+    --header-fg:     #f5f5f4;
+    --header-muted:  #a8a29e;
+    --header-border: #1a1a1a;
+
+    --ok-bg: #0b2416;   --ok-fg: #86efac;   --ok-border: #14532d;
+    --warn-bg: #2a1a05; --warn-fg: #fcd34d; --warn-border: #713f12;
+    --err-bg: #2a0b0b;  --err-fg: #fca5a5;  --err-border: #7f1d1d;
+
+    --sombra-1: 0 1px 2px rgb(0 0 0 / 0.5);
+    --sombra-2: 0 12px 32px -12px rgb(0 0 0 / 0.8), 0 2px 8px rgb(0 0 0 / 0.5);
+  }
+}
+
+/* ── Superfícies do navegador (o que ninguém desenha e todo mundo vê) ─────────────────────────── *
+ * Dentro de @layer base: no Tailwind 4, CSS FORA de camada vence qualquer camada — o :focus-visible
+ * global passava por cima do foco próprio do .campo e desenhava um anel duplo. */
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-feature-settings: "cv11", "ss01";
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--accent-strong) 32%, transparent);
+    color: var(--fg);
+  }
+  input, textarea, select {
+    caret-color: var(--accent-strong);
+  }
+  input::placeholder, textarea::placeholder {
+    color: color-mix(in srgb, var(--muted) 80%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  * {
+    scrollbar-color: var(--border-strong) transparent;
+    scrollbar-width: thin;
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  /* Números de tabela alinham coluna a coluna (preço, alíquota, crédito). */
+  table, .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+}
+
+/* ── Componentes base (vocabulário único de controles) ───────────────────────────────────────── */
+@layer components {
+  .titulo-pagina {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.625rem;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 2.25rem;
+    padding: 0 0.875rem;
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    border: 1px solid transparent;
+    transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out;
+    cursor: pointer;
+  }
+  .btn:disabled, .btn[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn-primario {
+    background: var(--accent-strong);
+    color: var(--accent-fg);
+    box-shadow: var(--sombra-1);
+  }
+  .btn-primario:hover:not(:disabled) {
+    background: #ea580c;
+  }
+  .btn-secundario {
+    background: var(--surface);
+    color: var(--fg);
+    border-color: var(--border-strong);
+  }
+  .btn-secundario:hover:not(:disabled) {
+    border-color: var(--fg);
+  }
+  .btn-fantasma {
+    background: transparent;
+    color: var(--muted);
+  }
+  .btn-fantasma:hover:not(:disabled) {
+    color: var(--fg);
+    background: var(--surface-2);
+  }
+  .btn-perigo {
+    background: var(--surface);
+    color: var(--err-fg);
+    border-color: var(--err-border);
+  }
+  .btn-perigo:hover:not(:disabled) {
+    background: var(--err-bg);
+  }
+
+  .campo {
+    display: block;
+    width: 100%;
+    height: 2.375rem;
+    padding: 0 0.75rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--fg);
+    font-size: 0.875rem;
+    transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
+  }
+  textarea.campo {
+    height: auto;
+    padding: 0.5rem 0.75rem;
+  }
+  .campo:hover {
+    border-color: var(--muted);
+  }
+  .campo:focus {
+    outline: none;
+    border-color: var(--accent-strong);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-strong) 22%, transparent);
+  }
+  .campo[aria-invalid="true"] {
+    border-color: var(--err-fg);
+  }
+  .campo:disabled {
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+  /* Campo compacto para células de tabela editável (linhas de custo, itens do orçamento). */
+  .campo-celula {
+    display: block;
+    width: 100%;
+    height: 2rem;
+    padding: 0 0.5rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--fg);
+    font-size: 0.8125rem;
+    transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
+  }
+  .campo-celula:focus {
+    outline: none;
+    border-color: var(--accent-strong);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-strong) 22%, transparent);
+  }
+  .campo-celula:disabled {
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+  .btn-perigo-cheio {
+    background: #b42318;
+    color: #ffffff;
+  }
+  .btn-perigo-cheio:hover:not(:disabled) {
+    background: #912018;
+  }
+  .rotulo {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .ajuda {
+    margin-top: 0.375rem;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  .cartao {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--sombra-1);
+  }
+
+  .tabela {
+    width: 100%;
+    font-size: 0.875rem;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .tabela th {
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--surface-2);
+    padding: 0.625rem 0.875rem;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .tabela td {
+    padding: 0.75rem 0.875rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  .tabela tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .tabela tbody tr {
+    transition: background-color 120ms ease-out;
+  }
+  .tabela tbody tr:hover {
+    background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+  }
+
+  .selo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 1.375rem;
+    padding: 0 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    background: var(--surface-2);
+    white-space: nowrap;
+  }
+  .selo-ok { color: var(--ok-fg); background: var(--ok-bg); border-color: var(--ok-border); }
+  .selo-aviso { color: var(--warn-fg); background: var(--warn-bg); border-color: var(--warn-border); }
+  .selo-erro { color: var(--err-fg); background: var(--err-bg); border-color: var(--err-border); }
+  .selo-marca { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent-strong) 35%, transparent); }
+
+  .alerta {
+    border-radius: var(--radius-lg);
+    border: 1px solid;
+    padding: 0.75rem 0.875rem;
+    font-size: 0.875rem;
+  }
+  .alerta-erro { color: var(--err-fg); background: var(--err-bg); border-color: var(--err-border); }
+  .alerta-aviso { color: var(--warn-fg); background: var(--warn-bg); border-color: var(--warn-border); }
+  .alerta-ok { color: var(--ok-fg); background: var(--ok-bg); border-color: var(--ok-border); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
