@@ -24,8 +24,9 @@
 //   • HOJE, cliente REGULAR: vendedor PRESUMIDO/REAL → ICMS destacado no preço; vendedor SIMPLES → preço ×
 //     parcela de ICMS da faixa (LC 123 art. 23 — o comprador credita só o ICMS embutido no DAS; parcela já
 //     SEGREGADA: 0 quando a receita é ST).
-//   • `creditaPisCofins` (A4/DP-8): crédito do ADQUIRENTE no Lucro Real = preço econômico ×
-//     `pisCofinsCompradorRate` (Lei 10.833 art. 3º §1º — independe do regime do VENDEDOR; ADI RFB 15/2007;
+//   • `creditaPisCofins` (A4/DP-8): crédito do ADQUIRENTE no Lucro Real = (preço econômico − ICMS destacado) ×
+//     `pisCofinsCompradorRate` (6f: Lei 14.592/2023 tira o ICMS destacado da base do crédito;
+//     Lei 10.833 art. 3º §1º — independe do regime do VENDEDOR; ADI RFB 15/2007;
 //     fonte única REAL-LEI-9430, injetada) — NÃO o PISCOFINS embutido do vendedor. Só enquanto a coluna
 //     ainda tem PIS/COFINS vigente (hoje e 2026); de 2027 em diante = 0.
 //   • IPI por fora do industrial (§13.3 S2, HOJE/2026 — recuperabilidade CONDICIONAL): NÃO creditado em
@@ -42,7 +43,7 @@
 
 import { Money, Rate, RATE_SCALE, divRound, sumMoney } from '../money'
 import {
-  formarPreco,
+  formarPreco, resolverBases, passosDoTributo, basesParaExibir,
   type EspecTributo, type ComponenteTributo, type PassoMemoria, type EstrategiaPreco, type ResultadoPreco,
 } from '../preco-engine'
 import type {
@@ -51,6 +52,7 @@ import type {
 } from './tipos'
 
 const RATE_UNIT = BigInt(10) ** RATE_SCALE // 1,0 em escala 10
+const UNIDADE_30 = RATE_UNIT * RATE_UNIT * RATE_UNIT // 1,0 em escala 30 (alíquota efetiva do engine)
 
 export class PrecificacaoOperacaoInvalida extends Error {
   constructor(public readonly code: string, msg: string) {
@@ -126,31 +128,33 @@ function precoPeloDivisor(e: EntradaPrecificarOperacao, objetivo: Exclude<Objeti
   }
 }
 
-/** keep_price: preço econômico fixado; tributos = preço × alíquota (um arredondamento por componente, G04). */
+/** keep_price: preço econômico fixado; tributos = base × alíquota (um arredondamento por componente, G04).
+ *  A base é o preço — ou ele menos o que `excluiDaBase` tira (6f: Tema 69 e LC 214 art. 12 §2º V), pela
+ *  mesma alíquota efetiva do engine (escala 30; sem exclusão, idêntico a preço × alíquota). */
 function precoFixado(e: EntradaPrecificarOperacao): BaseFormacao {
   const { precoHoje, tributos, custoLiquido } = e
   if (!precoHoje) throw new PrecificacaoOperacaoInvalida('OBJETIVO_SEM_PARAMETRO', 'keep_price exige precoHoje')
   if (precoHoje.minor <= BigInt(0)) throw new PrecificacaoOperacaoInvalida('PRECO_INVALIDO', 'keep_price exige precoHoje > 0')
   const precoEconomico = precoHoje
-  const componentes: ComponenteTributo[] = tributos.map((t) => ({
+  const { efetivas, excluidos } = resolverBases(tributos) // PrecoInvalido propaga
+  const semBase: ComponenteTributo[] = tributos.map((t, i) => ({
     codigo: t.codigo,
     base: precoEconomico,
     aliquota: t.aliquota,
-    valor: precoEconomico.applyRate(t.aliquota),
+    valor: Money.fromMinor(divRound(precoEconomico.minor * efetivas[i], UNIDADE_30)),
     modo: t.modo,
     recuperabilidade: t.recuperabilidade,
     ruleVersion: t.ruleVersion,
   }))
+  const bases = basesParaExibir(precoEconomico, semBase, excluidos)
+  const componentes = semBase.map((c, i) => ({ ...c, base: bases[i] }))
   const porFora = sumMoney(componentes.filter((c) => c.modo === 'OUTSIDE').map((c) => c.valor))
   const totalNota = precoEconomico.add(porFora)
   const memoria: PassoMemoria[] = [
     { rotulo: 'Objetivo', valor: 'keep_price (preço econômico fixado; tributos por fora somam em cima)' },
     { rotulo: 'Custo econômico', valor: custoLiquido.toDecimalString() },
     { rotulo: 'Preço econômico (fixado)', valor: precoEconomico.toDecimalString() },
-    ...componentes.map((c) => ({
-      rotulo: `Tributo ${c.codigo} (${c.modo === 'OUTSIDE' ? 'por fora' : 'no preço'})`,
-      valor: c.valor.toDecimalString(),
-    })),
+    ...componentes.flatMap((c, i) => passosDoTributo(tributos[i], c, excluidos[i].map((j) => tributos[j].codigo))),
     { rotulo: 'Total da operação', valor: totalNota.toDecimalString() },
   ]
   return { estrategia: derivarEstrategia(tributos), precoEconomico, componentes, totalNota, memoria }
@@ -270,9 +274,15 @@ function creditoPisCofinsAdquirente(coluna: ColunaPreco, ctx: ContextoComprador,
       'cliente credita PIS/COFINS exige pisCofinsCompradorRate (pis+cofins não-cumulativos, fonte única REAL-LEI-9430 — §5.5/DP-8)',
     )
   }
-  const credito = coluna.precoEconomico.applyRate(ctx.pisCofinsCompradorRate)
+  // 6f: o ICMS destacado não entra na base do crédito (Lei 10.833 art. 3º §2º III e Lei 10.637 art. 3º
+  // §2º III, na redação da Lei 14.592/2023 — o espelho, na entrada, do STF Tema 69 na saída). Vendedor do
+  // Simples não destaca ICMS (componente ausente = 0), e a base segue o preço econômico.
+  const icmsDestacado = valorDoComponente(coluna.tributosNoPreco, 'ICMS')
+  const base = coluna.precoEconomico.sub(icmsDestacado)
+  const credito = base.applyRate(ctx.pisCofinsCompradorRate)
   memoria.push(
-    { rotulo: 'Regra', valor: 'crédito NÃO-CUMULATIVO do adquirente no Lucro Real = preço econômico × alíquota do adquirente (Lei 10.833 art. 3º §1º — independe do regime do vendedor; ADI RFB 15/2007) [DP-8]' },
+    { rotulo: 'Regra', valor: 'crédito NÃO-CUMULATIVO do adquirente no Lucro Real = (preço econômico − ICMS destacado) × alíquota do adquirente (Lei 10.833 art. 3º §1º e §2º III, Lei 14.592/2023 — independe do regime do vendedor; ADI RFB 15/2007) [DP-8]' },
+    { rotulo: 'Base do crédito PIS/COFINS (preço econômico − ICMS destacado)', valor: base.toDecimalString() },
     { rotulo: 'Alíquota PIS/COFINS do adquirente (injetada)', valor: rateParaTexto(ctx.pisCofinsCompradorRate) },
     { rotulo: 'Crédito PIS/COFINS do adquirente', valor: credito.toDecimalString() },
   )
@@ -307,6 +317,14 @@ function creditoDoComprador(coluna: ColunaPreco, cliente: Cliente, ctx: Contexto
         { rotulo: 'Regra', valor: 'vendedor Simples: comprador credita o ICMS embutido no DAS = preço econômico × parcela de ICMS da faixa (LC 123 art. 23)' },
         { rotulo: 'Parcela de ICMS da faixa', valor: rateParaTexto(simples.parcelaIcms) },
       )
+      // 6f: acima do sublimite (LC 123 art. 13-A) o ICMS sai do DAS (parcela 0) e é recolhido e DESTACADO por
+      // fora — a linha sintética INCLUDED 'ICMS'. Ele credita como o de qualquer contribuinte, aqui e na reforma
+      // (A2); sem isto HOJE não creditava e 2026 creditava, quebrando 2026 ≡ HOJE. Sem sublimite: componente 0.
+      const icmsSublimite = valorDoComponente(coluna.tributosNoPreco, 'ICMS')
+      if (icmsSublimite.gt(Money.zero())) {
+        memoria.push({ rotulo: 'Crédito ICMS (sublimite, recolhido fora do DAS — LC 123 art. 13-A)', valor: icmsSublimite.toDecimalString() })
+        credito = credito.add(icmsSublimite)
+      }
     } else {
       credito = valorDoComponente(coluna.tributosNoPreco, 'ICMS')
       memoria.push(

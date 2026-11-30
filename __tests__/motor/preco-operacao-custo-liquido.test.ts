@@ -395,12 +395,12 @@ describe('totais com várias linhas (§4.5) — soma das linhas, sem re-arredond
 
 describe('desoneração por ano (§4.3/§5.3) + créditos velhos remanescentes (A1/§4.5)', () => {
   // COMPRA_AC101 destaca ICMS 180,00 · PIS 16,50 · COFINS 76,00 (IPI/ST ausentes)
-  it('2027 (ICMS pleno: fração 0; PIS/COFINS/IPI saem): base 907,50 · IBS/CBS 240,49 + crédito velho ICMS 180 → líquido 727,50', () => {
+  it('2027 (ICMS pleno: fração 0; PIS/COFINS/IPI saem): base 907,50 · IBS/CBS 192,79 (sem o ICMS que fica) + crédito velho ICMS 180 → líquido 727,50', () => {
     const res = custoLiquidoReforma([comp()], PRESUMIDO, { ...P2033, ano: 2027, fracaoIcmsQueSai: r('0') })
     const linha = res.componentes[0]
     expect(linha.baseEconomica?.toDecimalString()).toBe('907.50')
-    expect(linha.custoBruto.toDecimalString()).toBe('1147.99') // 907,50 + 907,50 × 26,5% = 907,50 + 240,49
-    expect(linha.creditos.map((k) => [k.tributo, k.valor.toDecimalString()])).toEqual([['IBSCBS', '240.49'], ['ICMS', '180.00']])
+    expect(linha.custoBruto.toDecimalString()).toBe('1100.29') // 907,50 + (907,50 − ICMS 180) × 26,5% = 907,50 + 192,79 (6f)
+    expect(linha.creditos.map((k) => [k.tributo, k.valor.toDecimalString()])).toEqual([['IBSCBS', '192.79'], ['ICMS', '180.00']])
     expect(res.creditosPorTributo.ICMS.toDecimalString()).toBe('180.00')
     expect(res.custoLiquido.toDecimalString()).toBe('727.50') // AC-101: quem credita ICMS mantém 727,50 no ano
     expect(linha.memoria.join(' | ')).toContain('fração que sai 0')
@@ -411,8 +411,8 @@ describe('desoneração por ano (§4.3/§5.3) + créditos velhos remanescentes (
     const res = custoLiquidoReforma([comp()], PRESUMIDO, { ...P2033, ano: 2030, fracaoIcmsQueSai: r('0.2') })
     const linha = res.componentes[0]
     expect(linha.baseEconomica?.toDecimalString()).toBe('871.50')
-    expect(linha.custoBruto.toDecimalString()).toBe('1102.45') // 871,50 + 871,50 × 26,5% = 871,50 + 230,95
-    expect(linha.creditos.map((k) => [k.tributo, k.valor.toDecimalString()])).toEqual([['IBSCBS', '230.95'], ['ICMS', '144.00']])
+    expect(linha.custoBruto.toDecimalString()).toBe('1064.29') // 871,50 + (871,50 − ICMS 144 que fica) × 26,5% = 871,50 + 192,79 (6f)
+    expect(linha.creditos.map((k) => [k.tributo, k.valor.toDecimalString()])).toEqual([['IBSCBS', '192.79'], ['ICMS', '144.00']])
     expect(res.custoLiquido.toDecimalString()).toBe('727.50')
     expect(linha.memoria.join(' | ')).toContain('fração que sai 0.2')
     expect(linha.memoria.join(' | ')).toContain('ICMS 180.00 × fração vigente 0.8 = 144.00')
@@ -476,10 +476,10 @@ describe('A1 — créditos velhos remanescentes: governança e bordas', () => {
     expect(res.componentes[0].memoria.join(' | ')).toContain('sem crédito velho remanescente (BR-104)')
     expect(res.avisos.some((a) => a.includes('override de crédito (reforma)'))).toBe(true)
   })
-  it('vendedor SIMPLES por dentro: matriz velha não credita nada (2027 → 1.147,99, só o aviso do DAS)', () => {
+  it('vendedor SIMPLES por dentro: matriz velha não credita nada (2027 → 1.100,29, só o aviso do DAS)', () => {
     const res = custoLiquidoReforma([comp()], simples('por_dentro'), { ...P2033, ano: 2027, fracaoIcmsQueSai: r('0') })
     expect(res.creditosTotal.toDecimalString()).toBe('0.00')
-    expect(res.custoLiquido.toDecimalString()).toBe('1147.99') // 907,50 + IBS/CBS 240,49, sem crédito algum
+    expect(res.custoLiquido.toDecimalString()).toBe('1100.29') // 907,50 + IBS/CBS 192,79, sem crédito algum
     expect(res.componentes[0].memoria.join(' | ')).toContain('§4.1 vendedor SIMPLES: nenhum crédito')
   })
   it('fornecedor SIMPLES_POR_DENTRO em 2027: fração embutida (10,00) + ICMS informado remanescente (50,00) → 940,00', () => {
@@ -686,8 +686,8 @@ describe('S2 §13.2 — transição do industrial: 2026 ≡ HOJE com o crédito 
     const res = custoLiquidoReforma([insumo()], IND_PRESUMIDO, P2027_IND)
     const linha = res.componentes[0]
     expect(linha.baseEconomica?.toDecimalString()).toBe('1000.00') // 1.100 − IPI 100 (ICMS: fração que sai 0 em 2027)
-    expect(linha.custoBruto.toDecimalString()).toBe('1265.00') // 1.000 + IBS/CBS 26,5%
-    expect(linha.creditos.map((k) => [k.tributo, k.valor.toDecimalString()])).toEqual([['IBSCBS', '265.00'], ['ICMS', '180.00']])
+    expect(linha.custoBruto.toDecimalString()).toBe('1217.30') // 1.000 + IBS/CBS 26,5%
+    expect(linha.creditos.map((k) => [k.tributo, k.valor.toDecimalString()])).toEqual([['IBSCBS', '217.30'], ['ICMS', '180.00']])
     expect(res.creditosPorTributo.IPI.toDecimalString()).toBe('0.00')
     expect(res.custoLiquido.toDecimalString()).toBe('820.00') // quem credita mantém 820 na transição inteira
     const mem = linha.memoria.join(' | ')
@@ -844,15 +844,15 @@ describe('S3 §14.2 — transição do prestador (A1): 2026 ≡ HOJE; 2027 PIS/C
   })
   it('2027 Real serviço: PIS/COFINS remanescentes 0 + IBS/CBS credita cheio → 572,25 (neutro p/ quem creditava)', () => {
     const res = custoLiquidoReforma(CASO_302, SERV_REAL, P2027_SERV)
-    // insumo: base 200 − (PIS 3,30 + COFINS 15,20) = 181,50 → IBS/CBS 48,10; tomado: base 90,75 → IBS/CBS 24,05
+    // insumo: base 200 − (PIS 3,30 + COFINS 15,20) = 181,50, menos o ICMS 36 que fica → IBS/CBS 38,56 (6f); tomado: base 90,75 → IBS/CBS 24,05
     const insumoLinha = res.componentes[1]
     expect(insumoLinha.baseEconomica?.toDecimalString()).toBe('181.50')
-    expect(insumoLinha.creditos.map((k) => [k.tributo, k.valor.toDecimalString()])).toEqual([['IBSCBS', '48.10']])
+    expect(insumoLinha.creditos.map((k) => [k.tributo, k.valor.toDecimalString()])).toEqual([['IBSCBS', '38.56']])
     const tomadoLinha = res.componentes[2]
     expect(tomadoLinha.baseEconomica?.toDecimalString()).toBe('90.75')
     expect(tomadoLinha.creditos.map((k) => [k.tributo, k.valor.toDecimalString()])).toEqual([['IBSCBS', '24.05']])
     expect(Object.keys(res.creditosPorTributo)).toEqual(['IBSCBS', 'PIS', 'COFINS']) // §14.2: sem ICMS/IPI
-    expect(res.creditosPorTributo.IBSCBS.toDecimalString()).toBe('72.15')
+    expect(res.creditosPorTributo.IBSCBS.toDecimalString()).toBe('62.61')
     expect(res.creditosPorTributo.PIS.toDecimalString()).toBe('0.00')
     expect(res.creditosPorTributo.COFINS.toDecimalString()).toBe('0.00')
     expect(res.custoLiquido.toDecimalString()).toBe('572.25')
