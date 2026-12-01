@@ -211,7 +211,7 @@ describe('3a — AC-306: a seção antiga de precificação FOI REMOVIDA', () =>
 })
 
 describe('3a — engine e estilo', () => {
-  it("ENGINE_VERSION segue bumpado (6e: 'preco-operacao-6e' — 1a/2a/3a/4a/5b antigos ficam distinguíveis)", () => {
+  it("ENGINE_VERSION segue bumpado (6g: 'preco-operacao-6g' — 1a/2a/3a/4a/5b antigos ficam distinguíveis)", () => {
     // Mesmo motivo da 3a, uma fatia adiante: o input_hash da S4 mudou para todo caso (enquadramento no
     // registro do caso), então o snapshot de um serviço PURO calculado na 3a tem de continuar
     // reconhecível como 3a. O guard acompanha o bump; o que ele protege é a distinguibilidade.
@@ -219,7 +219,8 @@ describe('3a — engine e estilo', () => {
     // 2029+ deixou de sair, então '4a' antes e depois da 5b são resultados diferentes com o mesmo
     // rótulo. O bump é o que impede esse empate no registro.
     // 6d: o DP-S3 pôs `pis_cofins_regime` no registro do caso — hash novo para todos, motor novo.
-    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6e')
+    // 6f/6g (CEATH): o número muda com a mesma entrada (bases legais; crédito do Real, ISS e ICMS-ST).
+    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6g')
   })
   // Port: "cantos retos" (sistema de origem) → tokens de estado do design system InovaSala (sem paleta crua).
   it('design system: zero paleta crua do Tailwind nos arquivos tocados pela 3a', () => {

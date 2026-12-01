@@ -117,3 +117,44 @@ describe('erros de domínio', () => {
     expect(() => custoComprador(res, { IBSCBS: r('1.5') })).toThrow(PrecoInvalido)
   })
 })
+
+// 6g — exclusão de um VALOR da base (ICMS-ST fora do PIS/COFINS, STJ Tema 1.125). Esperados de um gabarito
+// independente em Decimal: P = (custo − 9,25% × V) ÷ (1 − margem − ICMS − 9,25% × (1 − ICMS)).
+describe('6g — exclusão por valor (excluiValorDaBase)', () => {
+  const SO_MARGEM = { comissaoRate: r('0'), taxaFinanceiraRate: r('0'), rateioFixasRate: r('0'), margemAlvoRate: r('0.20') }
+  const icms = trib({ codigo: 'ICMS', aliquota: r('0.18'), modo: 'INCLUDED', recuperabilidade: 'NAO_RECUPERAVEL' })
+  const pisCofins = (v?: string): EspecTributo => ({
+    ...trib({ codigo: 'PISCOFINS', aliquota: r('0.0925'), modo: 'INCLUDED', recuperabilidade: 'NAO_RECUPERAVEL' }),
+    excluiDaBase: ['ICMS'],
+    ...(v ? { excluiValorDaBase: m(v), rotuloValorDaBase: 'ICMS-ST da compra' } : {}),
+  })
+  const ibs: EspecTributo = { ...trib({ codigo: 'IBS', modo: 'OUTSIDE' }), excluiDaBase: ['ICMS', 'PISCOFINS'] }
+
+  it('o valor sai da base, o preço continua exato, e o tributo que tira o PIS/COFINS da própria base recebe a diferença', () => {
+    const res = formarPreco({ custo: m('100.00'), ...SO_MARGEM, tributos: [icms, pisCofins('20.00'), ibs] })
+    expect(res.precoEconomico.toDecimalString()).toBe('180.37')
+    expect(res.tributos.map((t) => t.valor.toDecimalString())).toEqual(['32.47', '11.83', '13.61'])
+    expect(res.tributos[1].base.toDecimalString()).toBe('127.90') // 180,37 − 32,47 − 20,00
+    expect(res.tributos[2].base.toDecimalString()).toBe('136.07') // 180,37 − 32,47 − 11,83
+    expect(res.totalOperacao.toDecimalString()).toBe('193.98')
+    expect(res.memoria.find((p) => p.rotulo.startsWith('Base de PISCOFINS'))?.rotulo).toBe('Base de PISCOFINS (preço econômico − ICMS − ICMS-ST da compra)')
+    // comprador que credita o IBS inteiro: recupera exatamente o IBS e fica com o preço econômico
+    const c = custoComprador(res, { IBS: r('1') })
+    expect(c.tributoRecuperavel.toDecimalString()).toBe('13.61')
+    expect(c.tributoNaoRecuperavel.toDecimalString()).toBe('0.00')
+    expect(c.custoLiquidoAquisicao.toDecimalString()).toBe('180.37')
+  })
+
+  it('valor zero é idêntico a não ter a exclusão (mesma conta da 6f)', () => {
+    const sem = formarPreco({ custo: m('100.00'), ...SO_MARGEM, tributos: [icms, pisCofins(), ibs] })
+    const zero = formarPreco({ custo: m('100.00'), ...SO_MARGEM, tributos: [icms, pisCofins('0.00'), ibs] })
+    expect(zero.precoEconomico.toDecimalString()).toBe(sem.precoEconomico.toDecimalString())
+    expect(zero.tributos.map((t) => t.valor.minor)).toEqual(sem.tributos.map((t) => t.valor.minor))
+    expect(zero.totalOperacao.toDecimalString()).toBe(sem.totalOperacao.toDecimalString())
+  })
+
+  it('valor negativo, ou maior que a base, é erro alto (INVALID_TAX_BASE) — nunca número aproximado', () => {
+    expect(() => formarPreco({ custo: m('100.00'), ...SO_MARGEM, tributos: [icms, pisCofins('-1.00')] })).toThrow(/INVALID_TAX_BASE/)
+    expect(() => formarPreco({ custo: m('100.00'), ...SO_MARGEM, tributos: [icms, pisCofins('900.00')] })).toThrow(PrecoInvalido)
+  })
+})

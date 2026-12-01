@@ -49,6 +49,10 @@ export interface TributosDestacados {
   pis?: Money
   cofins?: Money
   ipi?: Money
+  /** 6g: ISS do serviço tomado. Nunca credita (cumulativo); na reforma sai do preço do fornecedor na régua
+   *  do ADCT 129 e, enquanto fica, sai da base do IBS/CBS (LC 214 art. 12 §2º V). Só vale com
+   *  `CasoPrecificacao.issDaCompra` (ausente = considerado). */
+  iss?: Money
 }
 
 export interface Componente {
@@ -108,6 +112,14 @@ export interface ContextoVendedor {
    * tem de preservar a ausência — colapsar NULL em `false` deixa o aviso inalcançável (§22.8).
    */
   pisCofinsCumulativo?: boolean
+  /**
+   * 6g: alíquotas do crédito NÃO cumulativo de PIS e de COFINS do próprio vendedor do Lucro Real (fonte única
+   * REAL-LEI-9430, injetada pela camada de run). O crédito é a alíquota sobre o valor da aquisição sem o ICMS e
+   * o ICMS-ST (Leis 10.637/10.833 art. 3º; §2º III pela Lei 14.592/2023; STJ Temas 1.231 e 1.364), qualquer que
+   * seja o regime do fornecedor — inclusive do Simples (ADI SRF 15/2007). AUSENTE = o comportamento antigo
+   * (credita os destacados), mantido só para chamador que não injeta; a produção sempre injeta.
+   */
+  aliquotasCreditoPisCofins?: { pis: Rate; cofins: Rate }
 }
 
 export interface MatrizComercial {
@@ -140,6 +152,9 @@ export interface ParametrosReformaCusto {
   fracaoIcmsQueSai: Rate
   /** PIS/COFINS extintos e IPI zerado a partir de 2027 (`!pisCofinsVigente(ano)`); false em 2026 */
   pisCofinsIpiSaem: boolean
+  /** 6g: fração do ISS destacado na compra que DEIXA de existir no ano = 1 − fracaoIssVigente(ano) (ADCT 129):
+   *  0 até 2028, 0,1..0,4 em 2029–2032, 1 de 2033. AUSENTE = 0 (nada sai — chamador antigo). */
+  fracaoIssQueSai?: Rate
 }
 
 // ─── Saída do custo líquido (§4.5) ────────────────────────────────────────────────────────────────
@@ -312,6 +327,12 @@ export interface CasoPrecificacao {
   enquadramentoMisto?: EnquadramentoMisto
   /** anos da reforma a exibir como colunas principais (default 2027, 2033); a transição completa é sempre calculada */
   anosRef: number[]
+  /** 6g: chave do caso "considerar o ISS das compras de serviço". AUSENTE ou true = considera o `iss` informado
+   *  nas linhas; false = ignora (o cálculo fica como antes da 6g). */
+  issDaCompra?: boolean
+  /** 6g: opção do caso "tirar o ICMS-ST da base do PIS/COFINS" (STJ, Tema 1.125), só Presumido/Real com item ST.
+   *  AUSENTE ou false = desligada. O montante tirado é o ICMS-ST destacado nas compras das linhas ST. */
+  pisCofinsSemIcmsSt?: boolean
 }
 
 /** Alíquotas IBS/CBS de um ano, lidas da Calculadora (ibscbs.ts). `total` = soma exata em scaled. */
@@ -353,6 +374,9 @@ export interface ProvedoresColunas {
    *  (fonte única — independe do regime do VENDEDOR, Lei 10.833 art. 3º §1º; ADI RFB 15/2007). Exigido
    *  quando o cliente é B2B regular com `creditaPisCofins`; nunca hard-code. */
   pisCofinsComprador?: Rate
+  /** 6g: pis e cofins NÃO cumulativos SEPARADOS de REAL-LEI-9430, para o crédito do PRÓPRIO vendedor do Lucro
+   *  Real na compra (`ContextoVendedor.aliquotasCreditoPisCofins`). Só no Real não cumulativo. */
+  pisCofinsCreditoVendedor?: { pis: Rate; cofins: Rate }
   /** SIMPLES: alíquotas da faixa (aliquotasSimplesPrecificacao) */
   simples?: AliquotasSimplesPrecificacao
 }

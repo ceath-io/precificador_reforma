@@ -117,8 +117,19 @@ const RATE_UNIT = BigInt(10) ** RATE_SCALE // 1,0 em escala 10
  *  (ver BASE_PIS_COFINS_SEM): PIS/COFINS sem o ICMS (STF Tema 69), IBS/CBS sem ICMS/ISS/PIS/COFINS na
  *  transição (LC 214 art. 12 §2º V), também na compra e no crédito de PIS/COFINS do comprador (Lei
  *  14.592/2023). O hash do caso não muda (nenhum campo novo); é o bump que faz os resultados gravados em
- *  6e virarem `motor_antigo` e a tela pedir recálculo. */
-export const ENGINE_VERSION_PRECO_OPERACAO = 'preco-operacao-6f'
+ *  6e virarem `motor_antigo` e a tela pedir recálculo.
+ *
+ *  6g (30-nov-2026, hub CEATH): bump 6f→6g, de novo porque o NÚMERO muda com a mesma entrada. O hash desta
+ *  origem (`inputHashDoCaso`) não muda: o banco dela não tem as duas chaves novas do caso; no hub elas entram no
+ *  hash só fora do padrão. Três lacunas antigas: (1) o crédito de PIS/COFINS do vendedor do Lucro
+ *  Real passa a ser pela base legal — 9,25% sobre o valor da aquisição sem o ICMS, o ICMS-ST e o IPI creditado,
+ *  de qualquer fornecedor, inclusive do Simples (Leis 10.637/10.833 art. 3º; Lei 14.592/2023; ADI SRF 15/2007)
+ *  —, e não mais pelo destacado, que segue servindo só à desoneração do fornecedor em 2027; sem crédito na compra
+ *  não sujeita ao pagamento (fornecedor regular com PIS e COFINS informados zero; monofásico — §2º II); (2) o ISS do serviço
+ *  tomado entra na linha de custo e sai do preço do fornecedor na régua do ADCT 129, com o que fica fora da base
+ *  do IBS/CBS da compra (chave `issDaCompra`, ligada por padrão); (3) o ICMS-ST de quem revende como substituído
+ *  pode sair da base do PIS/COFINS (STJ Tema 1.125; chave `pisCofinsSemIcmsSt`, desligada por padrão). */
+export const ENGINE_VERSION_PRECO_OPERACAO = 'preco-operacao-6g'
 
 /** HOJE = estrutura do set do catálogo vigente em 2026 (§8): o catálogo é a autoridade da ESTRUTURA. */
 export const DATA_HOJE_CATALOGO = '2026-06-01'
@@ -196,6 +207,21 @@ const AVISO_ENQUADRAMENTO_FORA_DE_DOMINIO =
 // é ICMS/ISS de verdade, recolhido fora do DAS: sai da base como qualquer outro.
 const BASE_PIS_COFINS_SEM: readonly string[] = ['ICMS']
 const FUNDAMENTO_PIS_COFINS = 'sem ICMS: STF, RE 574.706, Tema 69'
+// 6g (30-nov-2026) — ICMS-ST de quem revende como SUBSTITUÍDO. STJ, Tema 1.125 (repetitivo; modulação desde
+// 15/03/2017, como o Tema 69): "O ICMS-ST não compõe a base de cálculo da Contribuição ao PIS e da COFINS
+// devidas pelo contribuinte substituído". O MONTANTE a tirar (o ST destacado na compra × o que a RFB/PGFN
+// aceitam) não está fechado e cada cliente tem a sua posição, por isso é OPÇÃO DO CASO (`pisCofinsSemIcmsSt`,
+// desligada por padrão): tira-se da base da saída a Σ do ICMS-ST das linhas de mercadoria revendida em ST — o
+// ST que está dentro do preço da unidade. Desligada num caso ST, o aviso abaixo diz que a opção existe.
+const FUNDAMENTO_PIS_COFINS_SEM_ST = 'sem ICMS: STF, RE 574.706, Tema 69; sem ICMS-ST: STJ, Tema 1.125'
+const FUNDAMENTO_SO_ST = 'sem ICMS-ST: STJ, Tema 1.125' // item ST: ICMS de saída 0, só o ST sai
+const ROTULO_ICMS_ST_DA_COMPRA = 'ICMS-ST da compra'
+const AVISO_ICMS_ST_NA_BASE =
+  'ICMS-ST: a base do PIS/COFINS da venda inclui o ICMS-ST da compra — o STJ (Tema 1.125) permite tirá-lo; é uma opção do caso'
+// A opção ligada sem efeito: vendedor do Simples, serviço, ST que não prevalece ou nenhuma linha de mercadoria
+// revendida em ST com o ICMS-ST informado. Dito em voz alta para ninguém achar que o ST saiu da base.
+const AVISO_ICMS_ST_SEM_EFEITO =
+  'ICMS-ST: a opção de tirá-lo da base do PIS/COFINS (STJ, Tema 1.125) está ligada, mas não muda nada neste caso — vale para Presumido ou Real que revende mercadoria em ST com o ICMS-ST informado na compra'
 const BASE_IBS_CBS_SEM: readonly string[] = ['ICMS', 'ISS', 'PISCOFINS']
 const FUNDAMENTO_IBS_CBS = 'sem ICMS, ISS, PIS e COFINS: LC 214/2025, art. 12, § 2º, V'
 const RULE_NAO_REFORMADO = 'nao-reformado@caso' // alíquota vem do caso (BR-103), não do catálogo
@@ -239,6 +265,9 @@ interface PlanoColunas {
   icmsSaida: Rate
   /** pis+cofins do regime (fonte única §8), zerado quando monofásico; undefined no SIMPLES */
   pisCofinsSaida?: Rate
+  /** 6g (STJ Tema 1.125): ICMS-ST da compra que sai da base do PIS/COFINS da saída — presente só com a opção
+   *  do caso ligada, vendedor PRESUMIDO/REAL, eixo de mercadoria, item prevalente ST e valor > 0 */
+  icmsStForaDaBasePisCofins?: Money
   avisoMistura?: string
 }
 
@@ -270,10 +299,22 @@ function validarContexto(caso: CasoPrecificacao, prov: ProvedoresColunas): Pick<
 }
 
 /** 6f: marca nas linhas de PIS/COFINS e IBS/CBS o que sai da base delas (ver BASE_PIS_COFINS_SEM). É a
- *  ÚLTIMA coisa antes de formar o preço, com a coluna completa (sublimite e não reformados já dentro). */
-function comBasesLegais(especs: EspecTributo[]): EspecTributo[] {
+ *  ÚLTIMA coisa antes de formar o preço, com a coluna completa (sublimite e não reformados já dentro).
+ *  6g: com `icmsSt` (opção do caso, STJ Tema 1.125), o PIS/COFINS perde também esse VALOR da base. */
+function comBasesLegais(especs: EspecTributo[], icmsSt?: Money): EspecTributo[] {
+  const saiIcms = especs.some((t) => t.codigo === 'ICMS' && t.modo === 'INCLUDED' && t.aliquota.scaled > BigInt(0))
   return especs.map((t) => {
-    if (t.codigo === 'PISCOFINS') return { ...t, excluiDaBase: BASE_PIS_COFINS_SEM, fundamentoBase: FUNDAMENTO_PIS_COFINS }
+    if (t.codigo === 'PISCOFINS') {
+      return icmsSt
+        ? {
+            ...t,
+            excluiDaBase: BASE_PIS_COFINS_SEM,
+            excluiValorDaBase: icmsSt,
+            rotuloValorDaBase: ROTULO_ICMS_ST_DA_COMPRA,
+            fundamentoBase: saiIcms ? FUNDAMENTO_PIS_COFINS_SEM_ST : FUNDAMENTO_SO_ST,
+          }
+        : { ...t, excluiDaBase: BASE_PIS_COFINS_SEM, fundamentoBase: FUNDAMENTO_PIS_COFINS }
+    }
     if (t.codigo === 'IBS' || t.codigo === 'CBS') {
       return { ...t, excluiDaBase: BASE_IBS_CBS_SEM, fundamentoBase: FUNDAMENTO_IBS_CBS }
     }
@@ -310,6 +351,22 @@ function montarNaoReformados(componentes: Componente[]): EspecTributo[] {
 function filtrarOutsideInputZero(regras: RegraTributo[], especs: EspecTributo[]): EspecTributo[] {
   return especs.filter(
     (t, i) => !(t.modo === 'OUTSIDE' && regras[i].fonteAliquota === 'input' && t.aliquota.scaled === BigInt(0)),
+  )
+}
+
+/** 6g: a linha sem o ISS da compra (chave do caso desligada) — o resto do destacado fica como veio. */
+function semIssDaCompra(c: Componente): Componente {
+  if (c.tributos.iss === undefined) return c
+  return { ...c, tributos: { ...c.tributos, iss: undefined } }
+}
+
+/** 6g (STJ Tema 1.125): Σ do ICMS-ST das linhas de mercadoria REVENDIDA em ST — o ST que está dentro do preço
+ *  da unidade vendida. Insumo não entra (não é revendido: o industrial não é o substituído da saída). */
+function icmsStDaRevenda(componentes: Componente[]): Money {
+  return sumMoney(
+    componentes
+      .filter((c) => c.tipo === 'mercadoria_revenda' && c.regimeItem === 'st')
+      .map((c) => c.tributos.icmsSt ?? Money.zero()),
   )
 }
 
@@ -457,7 +514,7 @@ function tributosEstruturaHoje(plano: PlanoColunas, regras: RegraTributo[]): { e
   // §14.3 (S3): aviso ESTRUTURAL do Anexo IV (CPP fora do DAS) — nasce onde os avisos do Simples de
   // estrutura-HOJE nascem, p/ valer também nas colunas HOJE e 2026.
   if (plano.simples?.anexo === 'IV') avisos.push(AVISO_ANEXO_IV_CPP)
-  return { especs: comBasesLegais([...especs, ...plano.naoReformados]), avisos }
+  return { especs: comBasesLegais([...especs, ...plano.naoReformados], plano.icmsStForaDaBasePisCofins), avisos }
 }
 
 /** Fecha uma coluna: forma o preço no objetivo (§5.4), calcula o comprador (§5.5) e a lista de auditoria. */
@@ -537,6 +594,7 @@ function coluna2026(plano: PlanoColunas, ano: number): ColunaResultado {
     repasseFornecedorFrac: caso.repasseFornecedorFrac,
     creditoSimplesPorDentroFrac: caso.creditoSimplesPorDentroFrac,
     fracaoIcmsQueSai: RATE_ZERO,
+    fracaoIssQueSai: RATE_ZERO, // 6g: em 2026 nada sai do preço do fornecedor (ADCT 129 começa em 2029)
     pisCofinsIpiSaem: false,
   })
   return fecharColuna(plano, 'reforma', ano, custo, especs, undefined, [...avisos, AVISO_ANO_TESTE])
@@ -597,13 +655,16 @@ async function colunaReforma(plano: PlanoColunas, ano: number): Promise<ColunaRe
     }
   }
   especs.push(...plano.naoReformados)
-  const especsComBase = comBasesLegais(especs)
+  const especsComBase = comBasesLegais(especs, plano.icmsStForaDaBasePisCofins)
   const custo = custoLiquidoReforma(plano.componentes, plano.vendedorComNaturezas, {
     ano,
     aliqIbsCbs: aliq.total,
     repasseFornecedorFrac: caso.repasseFornecedorFrac,
     creditoSimplesPorDentroFrac: caso.creditoSimplesPorDentroFrac,
     fracaoIcmsQueSai: Rate.fromScaled(RATE_UNIT - fracaoIcmsVigente(ano).scaled),
+    // 6g: o ISS do serviço TOMADO sai do preço do fornecedor na régua do ADCT 129 (a mesma do DAS, ver
+    // dasPorFora); o que ainda fica sai da base do IBS/CBS da compra (LC 214 art. 12 §2º V)
+    fracaoIssQueSai: Rate.fromScaled(RATE_UNIT - fracaoIssVigente(ano).scaled),
     pisCofinsIpiSaem: !pisCofinsVigente(ano),
   })
   return fecharColuna(plano, 'reforma', ano, custo, especsComBase, aliq.total, avisos, aliq.ruleVersionNominais)
@@ -621,19 +682,37 @@ async function calcularColunasPuras(
   anos: readonly number[] = ANOS_TRANSICAO,
 ): Promise<ResultadoColunas> {
   const contexto = validarContexto(caso, prov)
-  const naoReformados = montarNaoReformados(componentes)
+  // 6g: ISS da compra é chave do caso, LIGADA por padrão (ausente = considera). Desligada, o ISS informado nas
+  // linhas é ignorado em todas as colunas — o número volta a ser o de antes da 6g, como se o campo não existisse.
+  const componentesDoCaso = caso.issDaCompra === false ? componentes.map(semIssDaCompra) : componentes
+  const naoReformados = montarNaoReformados(componentesDoCaso)
   // §14.2 (S3): no eixo servico o regime do item da COMPRA não governa a saída (ver prevalenteDeSaida)
-  const { prevalente, aviso: avisoMistura } = prevalenteDeSaida(caso, componentes)
+  const { prevalente, aviso: avisoMistura } = prevalenteDeSaida(caso, componentesDoCaso)
   // A6: vendedor SIMPLES com receita prevalente st/monofásico → parcelas segregadas fora do DAS efetivo
   const segregacao = segregarSimples(contexto.aliqSimples, prevalente)
+  // 6g (STJ Tema 1.125): só quem revende como substituído e paga PIS/COFINS sobre a receita (Presumido/Real), e
+  // só quando há o que tirar (Σ do ICMS-ST das linhas de revenda em ST > 0) — é essa a condição do efeito, do
+  // aviso de "a opção existe" e do aviso de "ligada sem efeito".
+  const stAplicavel = prevalente === 'st' && !ehServico(caso)
+    && (caso.vendedor.regime === 'PRESUMIDO' || caso.vendedor.regime === 'REAL')
+  const icmsStDaCompra = stAplicavel ? icmsStDaRevenda(componentesDoCaso) : Money.zero()
+  const stTemEfeito = icmsStDaCompra.gt(Money.zero())
 
   const plano: PlanoColunas = {
     caso,
-    componentes,
+    componentes: componentesDoCaso,
     prov,
     // §13.2 (S2): injeção ÚNICA das naturezas do caso no contexto do vendedor — o custo-liquido é quem valida
-    // e ramifica por natureza (fabricacao credita IPI de insumo hoje; não suportada → erro explícito, AC-206)
-    vendedorComNaturezas: { ...caso.vendedor, naturezas: caso.naturezas },
+    // e ramifica por natureza (fabricacao credita IPI de insumo hoje; não suportada → erro explícito, AC-206).
+    // 6g: no Lucro Real, as alíquotas do crédito de PIS/COFINS na compra (fonte única REAL-LEI-9430) — o
+    // crédito passa a ser pela base legal, e não pelo PIS/COFINS destacado pelo fornecedor.
+    vendedorComNaturezas: {
+      ...caso.vendedor,
+      naturezas: caso.naturezas,
+      ...(caso.vendedor.regime === 'REAL' && prov.pisCofinsCreditoVendedor
+        ? { aliquotasCreditoPisCofins: prov.pisCofinsCreditoVendedor }
+        : {}),
+    },
     simples: contexto.simples,
     aliqSimples: segregacao.aliq,
     naoReformados,
@@ -642,6 +721,7 @@ async function calcularColunasPuras(
     pisCofinsSaida: prov.pisCofinsHoje === undefined
       ? undefined
       : prevalente === 'monofasico' ? RATE_ZERO : prov.pisCofinsHoje,
+    ...(caso.pisCofinsSemIcmsSt === true && stTemEfeito ? { icmsStForaDaBasePisCofins: icmsStDaCompra } : {}),
     avisoMistura,
   }
 
@@ -668,6 +748,10 @@ async function calcularColunasPuras(
   }
   if (avisoMistura) acumular(avisoMistura)
   if (segregacao.aviso) acumular(segregacao.aviso)
+  // 6g: caso ST com a opção do Tema 1.125 desligada — a pessoa precisa saber que ela existe; e ligada sem
+  // efeito, que ela não tirou nada
+  if (stTemEfeito && caso.pisCofinsSemIcmsSt !== true) acumular(AVISO_ICMS_ST_NA_BASE)
+  if (!stTemEfeito && caso.pisCofinsSemIcmsSt === true) acumular(AVISO_ICMS_ST_SEM_EFEITO)
   // §14.2/DP-S3: prestador no Lucro Real — declara a premissa da não-cumulatividade (ver a constante).
   // Vale p/ TODAS as colunas (é do enquadramento da receita, não do ano), por isso nasce no nível do caso.
   // §22.5 (6d): o aviso deixou de ser "limitação declarada" e virou PEDIDO DE RESPOSTA — some
@@ -847,7 +931,11 @@ async function calcularColunasMistas(
   ]
   const res = somarColunas(porParcela, notas)
 
-  const avisos = [...res.avisos]
+  // 6g: o "ligada sem efeito" de uma parcela (a de serviço, por exemplo) não vale para a operação quando outra
+  // parcela tirou o ICMS-ST da base — no consolidado ele sai, e o item continua com o seu aviso
+  const stSaiuEmAlgumItem = porParcela.some((p) =>
+    p.colunas.hoje.preco.memoria.some((m) => m.rotulo.includes(ROTULO_ICMS_ST_DA_COMPRA)))
+  const avisos = res.avisos.filter((a) => !(stSaiuEmAlgumItem && a === AVISO_ICMS_ST_SEM_EFEITO))
   const acumular = (a: string) => {
     if (!avisos.includes(a)) avisos.push(a)
   }

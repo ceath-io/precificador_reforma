@@ -178,6 +178,10 @@ export function mapearCasoParaMotor(row: CasoRow): CasoPrecificacao {
     parcelas: row.parcelas && row.parcelas.length > 0 ? mapearParcelas(row.parcelas) : undefined,
     enquadramentoMisto: row.enquadramento_misto ?? undefined,
     anosRef: row.anos_ref,
+    // 6g: as duas chaves atravessam com o padrão aplicado AQUI, uma vez só — ISS da compra ligado salvo
+    // `false` explícito; ICMS-ST fora da base só com `true` explícito (NULL = coluna antes da migração)
+    issDaCompra: row.iss_da_compra !== false,
+    pisCofinsSemIcmsSt: row.pis_cofins_sem_icms_st === true,
   }
 }
 
@@ -213,15 +217,21 @@ const CAMPO_TRIBUTO: Record<ChaveTributo, keyof TributosDestacados> = {
   icms: 'icms', icms_st: 'icmsSt', pis: 'pis', cofins: 'cofins', ipi: 'ipi',
 }
 
-/** tributos_json {icms, icms_st, pis, cofins, ipi} (strings decimais; ausente ≠ zero) → TributosDestacados. */
+/** 6g: o que o MOTOR lê do tributos_json — os do formulário desta origem + o ISS da compra (gravado pelo hub). */
+const CHAVES_TRIBUTOS_LIDAS = [...CHAVES_TRIBUTOS, 'iss'] as const
+const CAMPO_TRIBUTO_LIDO: Record<(typeof CHAVES_TRIBUTOS_LIDAS)[number], keyof TributosDestacados> = {
+  ...CAMPO_TRIBUTO, iss: 'iss',
+}
+
+/** tributos_json {icms, icms_st, pis, cofins, ipi, iss} (strings decimais; ausente ≠ zero) → TributosDestacados. */
 function tributosDeJson(v: unknown): TributosDestacados {
   const out: TributosDestacados = {}
   if (v === null || typeof v !== 'object' || Array.isArray(v)) return out
   const o = v as Record<string, unknown>
-  for (const chave of CHAVES_TRIBUTOS) {
+  for (const chave of CHAVES_TRIBUTOS_LIDAS) {
     const bruto = o[chave]
-    if (typeof bruto === 'string' && bruto.trim() !== '') out[CAMPO_TRIBUTO[chave]] = Money.fromDecimalString(bruto)
-    else if (typeof bruto === 'number') out[CAMPO_TRIBUTO[chave]] = moneyDeNumeric(bruto)
+    if (typeof bruto === 'string' && bruto.trim() !== '') out[CAMPO_TRIBUTO_LIDO[chave]] = Money.fromDecimalString(bruto)
+    else if (typeof bruto === 'number') out[CAMPO_TRIBUTO_LIDO[chave]] = moneyDeNumeric(bruto)
   }
   return out
 }
@@ -904,14 +914,20 @@ export function criarDepsPrecificacao(
       // PIS/COFINS de HOJE: fonte ÚNICA = parameter_set do regime (spec §8) — nunca constante local.
       // Memoizado porque DOIS consumidores distintos pedem a MESMA tabela: a saída do Real
       // não-cumulativo e o crédito do adquirente (§5.5). Guarda a PROMESSA, não o valor (§20).
-      let realLei9430: Promise<Rate> | undefined
-      const pisCofinsRealLei9430 = (): Promise<Rate> => {
-        if (!realLei9430) {
-          realLei9430 = carregarTabelaReal(db)
-            .then((tab) => somaRatesStr(tab.parametros.pisAliquota, tab.parametros.cofinsAliquota))
+      // 6g: TRÊS consumidores agora — o crédito do vendedor do Real na compra pede pis e cofins SEPARADOS
+      // (cada um com o seu arredondamento, como na nota). Memoiza a tabela uma vez e deriva os dois formatos.
+      let tabelaRealLei9430: Promise<{ pis: Rate; cofins: Rate }> | undefined
+      const pisCofinsSeparadosRealLei9430 = (): Promise<{ pis: Rate; cofins: Rate }> => {
+        if (!tabelaRealLei9430) {
+          tabelaRealLei9430 = carregarTabelaReal(db).then((tab) => ({
+            pis: Rate.fromFractionString(tab.parametros.pisAliquota),
+            cofins: Rate.fromFractionString(tab.parametros.cofinsAliquota),
+          }))
         }
-        return realLei9430
+        return tabelaRealLei9430
       }
+      const pisCofinsRealLei9430 = (): Promise<Rate> =>
+        pisCofinsSeparadosRealLei9430().then((t) => Rate.fromScaled(t.pis.scaled + t.cofins.scaled))
       let pisCofinsHoje: Rate | undefined
       if (caso.vendedor.regime === 'PRESUMIDO') {
         const tab = await carregarTabelaPresumido(db)
@@ -945,6 +961,14 @@ export function criarDepsPrecificacao(
       let pisCofinsComprador: Rate | undefined
       if (caso.cliente.creditaPisCofins) {
         pisCofinsComprador = await pisCofinsRealLei9430()
+      }
+
+      // 6g: crédito de PIS/COFINS do PRÓPRIO vendedor do Lucro Real na compra — alíquota × base legal, de
+      // qualquer fornecedor (Leis 10.637/10.833 art. 3º; ADI SRF 15/2007). Mesma fonte única (REAL-LEI-9430).
+      // Só no não cumulativo: marcado como cumulativo (art. 10), não há crédito — e o motor nem o pede.
+      let pisCofinsCreditoVendedor: ProvedoresColunas['pisCofinsCreditoVendedor']
+      if (caso.vendedor.regime === 'REAL' && !caso.vendedor.pisCofinsCumulativo) {
+        pisCofinsCreditoVendedor = await pisCofinsSeparadosRealLei9430()
       }
 
       // SIMPLES: DAS efetivo + parcelas da repartição da faixa (motor puro; tabela do catálogo)
@@ -1039,7 +1063,7 @@ export function criarDepsPrecificacao(
       }
 
       // S4: os 2 provedores novos são UNDEFINED no caso SEM ITENS — é isso que mantém 1a/2a/3a byte a byte
-      return { regrasDoAno, aliqIbsCbs, regrasDoAnoPorNatureza, simplesPorAnexo, pisCofinsHoje, pisCofinsComprador, simples }
+      return { regrasDoAno, aliqIbsCbs, regrasDoAnoPorNatureza, simplesPorAnexo, pisCofinsHoje, pisCofinsComprador, pisCofinsCreditoVendedor, simples }
     },
 
     salvarCaso: async (casoId, caso, componentes, actor) => {

@@ -172,6 +172,18 @@ describe('keep_price — preço econômico fixado', () => {
     expect(c.lucroUnitario.toDecimalString()).toBe('223.85')
   })
 
+  it('6g: preço fixado com o ICMS-ST fora da base do PIS/COFINS — 9,25% × (200 − ICMS 36 − ST 20) = 13,32', () => {
+    const pisCofinsSemSt: EspecTributo = {
+      ...trib('PISCOFINS', '0.0925', 'INCLUDED'), excluiDaBase: ['ICMS'], excluiValorDaBase: m('20.00'), rotuloValorDaBase: 'ICMS-ST da compra',
+    }
+    const c = precificarOperacao({
+      custoLiquido: m('100.00'), matriz: MATRIZ, tributos: [trib('ICMS', '0.18', 'INCLUDED'), pisCofinsSemSt],
+      objetivo: 'keep_price', precoHoje: m('200.00'),
+    })
+    expect(c.tributosNoPreco.map((t) => t.valor.toDecimalString())).toEqual(['36.00', '13.32'])
+    expect(c.tributosNoPreco[1].base.toDecimalString()).toBe('144.00')
+  })
+
   it('prejuízo NÃO é escondido: preço abaixo do custo → lucro e margens negativos', () => {
     const c = precificarOperacao({ custoLiquido: m('820.00'), matriz: MATRIZ, tributos: HOJE_PRESUMIDO, objetivo: 'keep_price', precoHoje: m('900.00') })
     expect(c.lucroUnitario.minor < BigInt(0)).toBe(true)

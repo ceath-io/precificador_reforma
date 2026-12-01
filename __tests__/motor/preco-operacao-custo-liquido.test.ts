@@ -867,3 +867,86 @@ describe('S3 — eixo destravado: [\'servico\'] puro passa nas DUAS funções (A
     expect(() => custoLiquidoReforma(CASO_302, SERV_REAL, P2033)).not.toThrow()
   })
 })
+
+// ─── 6g — crédito de PIS/COFINS do vendedor do Real PELA LEI (Leis 10.637/10.833 art. 3º; Lei 14.592/2023;
+// ADI SRF 15/2007), com as alíquotas injetadas como a run faz (REAL-LEI-9430). Esperados de gabarito em Decimal:
+// 1,65% e 7,6%, cada um com um arredondamento meio para cima, sobre valor − ICMS − ICMS-ST − IPI creditado. ───
+const ALIQ_REAL = { pis: r('0.0165'), cofins: r('0.076') }
+const REAL_6G: ContextoVendedor = { regime: 'REAL', aliquotasCreditoPisCofins: ALIQ_REAL }
+const IND_REAL_6G: ContextoVendedor = { regime: 'REAL', naturezas: ['fabricacao'], aliquotasCreditoPisCofins: ALIQ_REAL }
+const P2026_6G: ParametrosReformaCusto = {
+  ano: 2026, aliqIbsCbs: r('0'), repasseFornecedorFrac: r('1'), creditoSimplesPorDentroFrac: r('1'),
+  fracaoIcmsQueSai: r('0'), fracaoIssQueSai: r('0'), pisCofinsIpiSaem: false,
+}
+const P2027_6G: ParametrosReformaCusto = { ...P2026_6G, ano: 2027, aliqIbsCbs: r('0.265'), pisCofinsIpiSaem: true }
+const pisCofins = (res: ReturnType<typeof custoLiquidoHoje>) =>
+  [res.creditosPorTributo.PIS.toDecimalString(), res.creditosPorTributo.COFINS.toDecimalString()]
+
+describe('6g — crédito de PIS/COFINS do Real pela base legal', () => {
+  it('AC-101: 1,65% e 7,6% de (1.000 − ICMS 180) = 13,53 + 62,32, e não os destacados 16,50 + 76,00 → 744,15', () => {
+    const res = custoLiquidoHoje([comp()], REAL_6G)
+    expect(pisCofins(res)).toEqual(['13.53', '62.32'])
+    expect(res.custoLiquido.toDecimalString()).toBe('744.15')
+    expect(res.componentes[0].memoria.join(' | ')).toContain('base do crédito PIS/COFINS = 1000.00 − ICMS 180.00 − ICMS-ST 0.00 = 820.00')
+  })
+
+  it('fornecedor do Simples sem nada destacado credita igual (ADI SRF 15/2007) — também com PIS/COFINS informados zero', () => {
+    for (const tributos of [{}, { pis: m('0.00'), cofins: m('0.00') }]) {
+      const res = custoLiquidoHoje([comp({ fornecedorRegime: 'SIMPLES_POR_DENTRO', tributos })], REAL_6G)
+      expect(pisCofins(res)).toEqual(['16.50', '76.00'])
+      expect(res.custoLiquido.toDecimalString()).toBe('907.50')
+    }
+  })
+
+  it('fornecedor regular com PIS e COFINS informados ZERO (alíquota zero, suspensão): sem crédito — art. 3º §2º II', () => {
+    const res = custoLiquidoHoje([comp({ tributos: { icms: m('70.00'), pis: m('0.00'), cofins: m('0.00') } })], REAL_6G)
+    expect(pisCofins(res)).toEqual(['0.00', '0.00'])
+    expect(res.custoLiquido.toDecimalString()).toBe('930.00')
+    expect(res.componentes[0].memoria.join(' | ')).toContain('não sujeita ao pagamento')
+    // em branco é "não informado" (ausente ≠ zero): credita pela base
+    const semInformar = custoLiquidoHoje([comp({ tributos: { icms: m('70.00') } })], REAL_6G)
+    expect(pisCofins(semInformar)).toEqual(['15.35', '70.68'])
+  })
+
+  it('monofásico, Real cumulativo, Presumido e Simples seguem sem crédito de PIS/COFINS', () => {
+    expect(pisCofins(custoLiquidoHoje([comp({ regimeItem: 'monofasico' })], REAL_6G))).toEqual(['0.00', '0.00'])
+    expect(pisCofins(custoLiquidoHoje([comp()], { ...REAL_6G, pisCofinsCumulativo: true }))).toEqual(['0.00', '0.00'])
+    expect(pisCofins(custoLiquidoHoje([comp()], { ...PRESUMIDO, aliquotasCreditoPisCofins: ALIQ_REAL }))).toEqual(['0.00', '0.00'])
+    expect(custoLiquidoHoje([comp()], { ...simples('por_dentro'), aliquotasCreditoPisCofins: ALIQ_REAL }).creditosTotal.toDecimalString()).toBe('0.00')
+  })
+
+  it('o ICMS-ST sai da base (STJ Tema 1.231) e a base tem piso 0', () => {
+    const st = custoLiquidoHoje([comp({ valorBruto: m('120.00'), regimeItem: 'st', tributos: { icmsSt: m('20.00') } })], REAL_6G)
+    expect(pisCofins(st)).toEqual(['1.65', '7.60'])
+    const piso = custoLiquidoHoje([comp({ valorBruto: m('100.00'), tributos: { icms: m('150.00') } })], REAL_6G)
+    expect(pisCofins(piso)).toEqual(['0.00', '0.00'])
+  })
+
+  it('industrial: o IPI creditado sai da base — no insumo e também no "Sim" forçado em mercadoria (sem crédito em dobro)', () => {
+    const tributos = { icms: m('180.00'), ipi: m('100.00'), pis: m('16.50'), cofins: m('76.00') }
+    const ins = custoLiquidoHoje([comp({ tipo: 'insumo', valorBruto: m('1100.00'), tributos })], IND_REAL_6G)
+    expect(pisCofins(ins)).toEqual(['13.53', '62.32'])
+    expect(ins.custoLiquido.toDecimalString()).toBe('744.15')
+    const forcado = custoLiquidoHoje([comp({ valorBruto: m('1100.00'), tributos, creditavelHojeOverride: true })], IND_REAL_6G)
+    expect(pisCofins(forcado)).toEqual(['13.53', '62.32'])
+    expect(forcado.custoLiquido.toDecimalString()).toBe('744.15')
+  })
+
+  it('"Sim" forçado em compra vedada (monofásico) credita o destacado, como antes da 6g — não 9,25% pela base', () => {
+    const res = custoLiquidoHoje([comp({
+      regimeItem: 'monofasico', valorBruto: m('1100.00'),
+      tributos: { icms: m('180.00'), pis: m('0.00'), cofins: m('0.00') }, creditavelHojeOverride: true,
+    })], REAL_6G)
+    expect(pisCofins(res)).toEqual(['0.00', '0.00'])
+    expect(res.custoLiquido.toDecimalString()).toBe('920.00')
+  })
+
+  it('2026 ≡ HOJE (o crédito pela base vale enquanto o PIS/COFINS existe); 2027 em diante não há o que creditar', () => {
+    expect(custoLiquidoReforma([comp()], REAL_6G, P2026_6G).custoLiquido.toDecimalString()).toBe('744.15')
+    expect(custoLiquidoReforma([comp()], REAL_6G, P2027_6G).creditosPorTributo.PIS.toDecimalString()).toBe('0.00')
+  })
+
+  it('sem as alíquotas injetadas, o comportamento é o de antes (o destacado): 727,50', () => {
+    expect(custoLiquidoHoje([comp()], REAL).custoLiquido.toDecimalString()).toBe('727.50')
+  })
+})

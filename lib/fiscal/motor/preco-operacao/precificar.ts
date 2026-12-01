@@ -136,17 +136,24 @@ function precoFixado(e: EntradaPrecificarOperacao): BaseFormacao {
   if (!precoHoje) throw new PrecificacaoOperacaoInvalida('OBJETIVO_SEM_PARAMETRO', 'keep_price exige precoHoje')
   if (precoHoje.minor <= BigInt(0)) throw new PrecificacaoOperacaoInvalida('PRECO_INVALIDO', 'keep_price exige precoHoje > 0')
   const precoEconomico = precoHoje
-  const { efetivas, excluidos } = resolverBases(tributos) // PrecoInvalido propaga
-  const semBase: ComponenteTributo[] = tributos.map((t, i) => ({
-    codigo: t.codigo,
-    base: precoEconomico,
-    aliquota: t.aliquota,
-    valor: Money.fromMinor(divRound(precoEconomico.minor * efetivas[i], UNIDADE_30)),
-    modo: t.modo,
-    recuperabilidade: t.recuperabilidade,
-    ruleVersion: t.ruleVersion,
-  }))
-  const bases = basesParaExibir(precoEconomico, semBase, excluidos)
+  const { efetivas, excluidos, valores, constantes } = resolverBases(tributos) // PrecoInvalido propaga
+  const semBase: ComponenteTributo[] = tributos.map((t, i) => {
+    // efetiva × P − K (6g: K ≠ 0 só com exclusão por valor, ex. ICMS-ST fora do PIS/COFINS), UMA divisão. Com o
+    // preço FIXADO pela pessoa abaixo do valor excluído (venda com prejuízo, ex.: preço menor que o ST da compra), a
+    // base não tem tributo: piso 0 — o prejuízo aparece no lucro, como em todo keep_price, e o caso não cai.
+    let valor = divRound(precoEconomico.minor * efetivas[i] - constantes[i], UNIDADE_30)
+    if (valor < BigInt(0) && constantes[i] !== BigInt(0)) valor = BigInt(0)
+    return {
+      codigo: t.codigo,
+      base: precoEconomico,
+      aliquota: t.aliquota,
+      valor: Money.fromMinor(valor),
+      modo: t.modo,
+      recuperabilidade: t.recuperabilidade,
+      ruleVersion: t.ruleVersion,
+    }
+  })
+  const bases = basesParaExibir(precoEconomico, semBase, excluidos, valores)
   const componentes = semBase.map((c, i) => ({ ...c, base: bases[i] }))
   const porFora = sumMoney(componentes.filter((c) => c.modo === 'OUTSIDE').map((c) => c.valor))
   const totalNota = precoEconomico.add(porFora)

@@ -158,7 +158,8 @@ describe('constantes e datas do catálogo (§8)', () => {
     // escritório, catálogo PRECIFICACAO-ALIQUOTAS-NOMINAIS-IBSCBS) e 2029+ deixou de ter número. Sem o bump,
     // '4a' no banco significaria duas coisas incompatíveis e ninguém saberia qual (§17.8).
     // 6d: bump 5b→6d — `pis_cofins_regime` entrou no input_hash (§22.4), que é o gatilho clássico.
-    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6f')
+    // 6f/6g: o NÚMERO muda com a mesma entrada (bases legais; depois crédito do Real, ISS da compra e ICMS-ST).
+    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6g')
     expect(DATA_HOJE_CATALOGO).toBe('2026-06-01')
     expect(dataDoAno(2026)).toBe(DATA_HOJE_CATALOGO)
     expect(dataDoAno(2033)).toBe('2033-06-01')
