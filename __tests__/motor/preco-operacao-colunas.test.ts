@@ -6,12 +6,14 @@
  * didáticas, produção lê da Calculadora); PIS/COFINS hoje injetado (0,0365 Presumido / 0,0925 Real — fonte
  * única na produção = parameter_set do regime); Simples via `aliquotasSimplesPrecificacao` (fixture 2018).
  * Âncoras à mão (AC-101, compra 1.000 c/ ICMS 180 + PIS 16,50 + COFINS 76; matriz 5/2/8/20):
- *   HOJE Presumido: custo 820 → preço 1.891,58; ICMS 340,48 + PISCOFINS 69,04; lucro 378,32.
+ *   HOJE Presumido: custo 820 → preço 1.863,34; ICMS 335,40 + PISCOFINS 55,77; lucro 372,66 (6f: PIS/COFINS sobre o
+ *   preço SEM o ICMS — STF Tema 69: divisor 1 − 0,15 − 0,20 − 0,18 − 0,0365 × 0,82 = 0,440070).
  *   2033: custo 727,50 → preço econ. 1.119,23; IBS 198,10 + CBS 98,49 = 296,59 (2 linhas, G04);
  *   total 1.415,83 (uma divisão exata); comprador B2B 1.415,83 − 296,59 = 1.119,24.
  *   TRANSIÇÃO (A1/A2 — valores extraídos rodando o motor, scratchpad/extrair-dourados.mts 07-set-2026):
  *   2027: custo 727,50 (base 907,50 − crédito velho ICMS 180) → preço 1.547,87 (ICMS 18% no divisor);
- *   comprador credita ICMS INCLUDED 278,62 + IBS 1,55 + CBS 13,93 = 294,10. 2030: custo 727,50 (ICMS×0,8).
+ *   comprador credita ICMS INCLUDED 278,62 + IBS 1,27 + CBS 11,42 = 291,31 (6f: IBS/CBS sobre o preço
+ *   SEM o ICMS — LC 214 art. 12 §2º V: 1.547,87 × 0,82 × 1%). 2030: custo 727,50 (ICMS×0,8).
  *   2026 ≡ HOJE em custo, preço, lucro E crédito do comprador (invariante do ano-teste).
  *   Simples por fora 2033: DAS = 0,0845 − 0,041405 = 0,043095 INCLUDED + IBS/CBS por fora (valores do motor).
  * 2026 é ano-teste: NUNCA consulta a Calculadora (espião) e sai ≡ estrutura de hoje + aviso.
@@ -20,7 +22,7 @@
  *   sets INDUSTRIA espelham o seed 0325: linha IPI OUTSIDE/CONDICIONAL/'input' SÓ ≤2026 (PRESUMIDO/REAL) e
  *   linha IS OUTSIDE/NAO_RECUPERAVEL/'input' ≥2027 (nos três); DAS no SIMPLES. Insumo dourado AC-201: NF
  *   1.100 (ICMS 180 + IPI 100 + PIS 16,50 + COFINS 76) — HOJE credita ICMS+IPI (§13.2) → custo 820 ≡ AC-101;
- *   IPI de saída 10% por fora = 189,16; total nota 2.080,74 = 1.891,58 + 189,16; 2033 ≡ AC-101 2033.
+ *   IPI de saída 10% por fora = 186,33; total nota 2.049,67 = 1.863,34 + 186,33 (6f); 2033 ≡ AC-101 2033.
  *   Anexo II faixa 4 (RBT12 1M): efetiva 8,95%; parcelas ICMS 0,02864 + PIS 0,00222855 + COFINS 0,01030145 +
  *   IPI 0,0067125 — por fora 2027 = 0,0702575 (PIS/COFINS/IPI saem juntos, corte seco), 2030 = 0,0645295
  *   (ICMS gradual ×0,2), 2033 = 0,0416175.
@@ -43,7 +45,7 @@
  *   §14.2 item da COMPRA × receita: st/monofásico do insumo NÃO alcança a saída no eixo servico (com aviso);
  *     comércio/indústria intactos (regressão explícita).
  *   §13.3/§14.3 IS × crédito embutido: por dentro com IS 8% credita a MESMA fração de sem IS — indústria
- *     16,35 (2027) / 435,11 (2033); serviço 5,45 / 144,47.
+ *     16,32 (2027, 6f) / 435,11 (2033); serviço 5,45 / 144,47.
  */
 import {
   calcularColunas, ColunasInvalidas, dataDoAno, DATA_HOJE_CATALOGO, ENGINE_VERSION_PRECO_OPERACAO,
@@ -156,7 +158,7 @@ describe('constantes e datas do catálogo (§8)', () => {
     // escritório, catálogo PRECIFICACAO-ALIQUOTAS-NOMINAIS-IBSCBS) e 2029+ deixou de ter número. Sem o bump,
     // '4a' no banco significaria duas coisas incompatíveis e ninguém saberia qual (§17.8).
     // 6d: bump 5b→6d — `pis_cofins_regime` entrou no input_hash (§22.4), que é o gatilho clássico.
-    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6e')
+    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6f')
     expect(DATA_HOJE_CATALOGO).toBe('2026-06-01')
     expect(dataDoAno(2026)).toBe(DATA_HOJE_CATALOGO)
     expect(dataDoAno(2033)).toBe('2033-06-01')
@@ -169,22 +171,22 @@ describe('AC-101 — dourado Presumido (comércio, keep_margin_percent 20%)', ()
     res = await calcularColunas(CASO_PRESUMIDO, [COMPRA_AC101], PROV_PRESUMIDO, [2027, 2033])
   })
 
-  it('HOJE: custo 820,00 → preço 1.891,58; ICMS 340,48 + PISCOFINS 69,04 (por componente, G04); lucro 378,32', () => {
+  it('HOJE: custo 820,00 → preço 1.863,34; ICMS 335,40 + PISCOFINS 55,77 sem o ICMS na base (Tema 69, G04); lucro 372,66', () => {
     const h = res.hoje
     expect(h.lado).toBe('hoje')
     expect(h.ano).toBeUndefined()
     expect(h.custo.custoLiquido.toDecimalString()).toBe('820.00')
-    expect(h.preco.precoEconomico.toDecimalString()).toBe('1891.58')
-    expect(valorTributo(h.preco.tributosNoPreco, 'ICMS')).toBe('340.48')
-    expect(valorTributo(h.preco.tributosNoPreco, 'PISCOFINS')).toBe('69.04')
+    expect(h.preco.precoEconomico.toDecimalString()).toBe('1863.34')
+    expect(valorTributo(h.preco.tributosNoPreco, 'ICMS')).toBe('335.40')
+    expect(valorTributo(h.preco.tributosNoPreco, 'PISCOFINS')).toBe('55.77')
     expect(h.preco.tributosPorFora).toEqual([])
-    expect(h.preco.totalNota.toDecimalString()).toBe('1891.58')
-    expect(h.preco.lucroUnitario.toDecimalString()).toBe('378.32')
+    expect(h.preco.totalNota.toDecimalString()).toBe('1863.34')
+    expect(h.preco.lucroUnitario.toDecimalString()).toBe('372.66')
   })
 
-  it('HOJE: comprador B2B regular credita o ICMS destacado (340,48) — §5.5', () => {
-    expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('340.48')
-    expect(res.hoje.comprador.custoCompradorLiquido.toDecimalString()).toBe('1551.10')
+  it('HOJE: comprador B2B regular credita o ICMS destacado (335,40) — §5.5', () => {
+    expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('335.40')
+    expect(res.hoje.comprador.custoCompradorLiquido.toDecimalString()).toBe('1527.94')
   })
 
   it('HOJE: regras de auditoria citam o set @1 com as alíquotas injetadas', () => {
@@ -216,7 +218,7 @@ describe('AC-101 — dourado Presumido (comércio, keep_margin_percent 20%)', ()
     const c = colunaDoAno(res, 2027)
     expect(c.custo.custoLiquido.toDecimalString()).toBe('727.50') // 1.000 − 92,50 − 180 (crédito velho, fração vigente 1)
     expect(c.custo.creditosPorTributo.ICMS.toDecimalString()).toBe('180.00')
-    expect(c.custo.creditosPorTributo.IBSCBS.toDecimalString()).toBe('9.08') // 907,50 × 1%
+    expect(c.custo.creditosPorTributo.IBSCBS.toDecimalString()).toBe('7.28') // (907,50 − ICMS 180 que fica) × 1% — LC 214 art. 12 §2º V
     expect(c.regras).toEqual([
       { codigo: 'ICMS', aliquota: '0.18', modo: 'INCLUDED', ruleVersion: 'PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@2' },
       { codigo: 'IBS', aliquota: '0.001', modo: 'OUTSIDE', ruleVersion: 'PRECIFICACAO-TRIBUTOS-COMERCIO-PRESUMIDO@2' },
@@ -224,13 +226,13 @@ describe('AC-101 — dourado Presumido (comércio, keep_margin_percent 20%)', ()
     ])
   })
 
-  it('2027 (A2): comprador credita ICMS INCLUDED 278,62 + IBS 1,55 + CBS 13,93 = 294,10 → custo 1.269,25', () => {
+  it('2027 (A2): comprador credita ICMS INCLUDED 278,62 + IBS 1,27 + CBS 11,42 = 291,31 → custo 1.269,25', () => {
     const c = colunaDoAno(res, 2027)
     expect(c.preco.precoEconomico.toDecimalString()).toBe('1547.87') // 727,50 ÷ (1 − 0,15 − 0,20 − 0,18)
     expect(valorTributo(c.preco.tributosNoPreco, 'ICMS')).toBe('278.62')
-    expect(valorTributo(c.preco.tributosPorFora, 'IBS')).toBe('1.55')
-    expect(valorTributo(c.preco.tributosPorFora, 'CBS')).toBe('13.93')
-    expect(c.comprador.creditoComprador.toDecimalString()).toBe('294.10')
+    expect(valorTributo(c.preco.tributosPorFora, 'IBS')).toBe('1.27')
+    expect(valorTributo(c.preco.tributosPorFora, 'CBS')).toBe('11.42')
+    expect(c.comprador.creditoComprador.toDecimalString()).toBe('291.31')
     expect(c.comprador.custoCompradorLiquido.toDecimalString()).toBe('1269.25')
   })
 
@@ -245,13 +247,13 @@ describe('A1/A2 — invariante 2026 ≡ HOJE (ano-teste: nada mudou, nada pode m
     const c2026 = colunaDoAno(res, 2026)
     const h = res.hoje
     expect(c2026.custo.custoLiquido.toDecimalString()).toBe(h.custo.custoLiquido.toDecimalString()) // 820,00
-    expect(c2026.preco.precoEconomico.toDecimalString()).toBe(h.preco.precoEconomico.toDecimalString()) // 1.891,58
+    expect(c2026.preco.precoEconomico.toDecimalString()).toBe(h.preco.precoEconomico.toDecimalString()) // 1.863,34
     expect(c2026.preco.totalNota.toDecimalString()).toBe(h.preco.totalNota.toDecimalString())
-    expect(c2026.preco.lucroUnitario.toDecimalString()).toBe(h.preco.lucroUnitario.toDecimalString()) // 378,32
-    expect(c2026.comprador.creditoComprador.toDecimalString()).toBe(h.comprador.creditoComprador.toDecimalString()) // 340,48
+    expect(c2026.preco.lucroUnitario.toDecimalString()).toBe(h.preco.lucroUnitario.toDecimalString()) // 372,66
+    expect(c2026.comprador.creditoComprador.toDecimalString()).toBe(h.comprador.creditoComprador.toDecimalString()) // 335,40
     expect(c2026.comprador.custoCompradorLiquido.toDecimalString()).toBe(h.comprador.custoCompradorLiquido.toDecimalString())
     expect(c2026.custo.custoLiquido.toDecimalString()).toBe('820.00')
-    expect(c2026.comprador.creditoComprador.toDecimalString()).toBe('340.48')
+    expect(c2026.comprador.creditoComprador.toDecimalString()).toBe('335.40')
   })
 })
 
@@ -259,18 +261,18 @@ describe('A4/DP-8 — cliente B2B no Lucro Real (creditaPisCofins): crédito do 
   const casoLR: CasoPrecificacao = { ...CASO_PRESUMIDO, cliente: { tipo: 'b2b', regime: 'REGULAR', creditaPisCofins: true } }
   const provLR = provDe(SETS_PRESUMIDO, { pisCofinsHoje: r('0.0365'), pisCofinsComprador: r('0.0925') })
 
-  it('HOJE: crédito = ICMS 340,48 + preço econ. 1.891,58 × 0,0925 = 174,97 → 515,45; 2026 idêntico (invariante)', async () => {
+  it('HOJE: crédito = ICMS 335,40 + (preço econ. 1.863,34 − ICMS) × 0,0925 = 141,33 → 476,73; 2026 idêntico (invariante)', async () => {
     const res = await calcularColunas(casoLR, [COMPRA_AC101], provLR, [2026])
-    expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('515.45')
-    expect(res.hoje.comprador.custoCompradorLiquido.toDecimalString()).toBe('1376.13')
+    expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('476.73')
+    expect(res.hoje.comprador.custoCompradorLiquido.toDecimalString()).toBe('1386.61')
     const c2026 = colunaDoAno(res, 2026)
-    expect(c2026.comprador.creditoComprador.toDecimalString()).toBe('515.45')
-    expect(c2026.comprador.custoCompradorLiquido.toDecimalString()).toBe('1376.13')
+    expect(c2026.comprador.creditoComprador.toDecimalString()).toBe('476.73')
+    expect(c2026.comprador.custoCompradorLiquido.toDecimalString()).toBe('1386.61')
   })
 
-  it('2027+ (PIS/COFINS extintos): SEM a parcela do adquirente — 2027 = 294,10 (ICMS+IBS+CBS); 2033 = 296,59', async () => {
+  it('2027+ (PIS/COFINS extintos): SEM a parcela do adquirente — 2027 = 291,31 (ICMS+IBS+CBS); 2033 = 296,59', async () => {
     const res = await calcularColunas(casoLR, [COMPRA_AC101], provLR, [2027, 2033])
-    expect(colunaDoAno(res, 2027).comprador.creditoComprador.toDecimalString()).toBe('294.10')
+    expect(colunaDoAno(res, 2027).comprador.creditoComprador.toDecimalString()).toBe('291.31')
     expect(colunaDoAno(res, 2033).comprador.creditoComprador.toDecimalString()).toBe('296.59')
   })
 
@@ -281,10 +283,10 @@ describe('A4/DP-8 — cliente B2B no Lucro Real (creditaPisCofins): crédito do 
 })
 
 describe('AC-102 — dourado Real (HOJE credita PIS/COFINS na compra e vende a 27,25% INCLUDED)', () => {
-  it('HOJE: custo 727,50 → preço 1.927,15; 2033 idêntico ao Presumido (custo neutro p/ quem credita)', async () => {
+  it('HOJE: custo 727,50 → preço 1.845,74 (Tema 69: 727,50 ÷ (1 − 0,53 − 0,0925 × 0,82)); 2033 idêntico ao Presumido (custo neutro p/ quem credita)', async () => {
     const res = await calcularColunas({ ...CASO_PRESUMIDO, vendedor: { regime: 'REAL' } }, [COMPRA_AC101], PROV_REAL, [2033])
     expect(res.hoje.custo.custoLiquido.toDecimalString()).toBe('727.50')
-    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('1927.15')
+    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('1845.74')
     const c = colunaDoAno(res, 2033)
     expect(c.preco.precoEconomico.toDecimalString()).toBe('1119.23')
     expect(c.preco.totalNota.toDecimalString()).toBe('1415.83')
@@ -382,12 +384,12 @@ describe('A5 — sublimite na transição: ICMS sintético segue o velho (pleno 
     expect(c.regras.map((x) => x.codigo)).toEqual(['DAS'])
   })
 
-  it('2027 (A2): comprador B2B credita o ICMS-sublimite INCLUDED (440,55) + fração embutida (24,47) = 465,02', () => {
-    // valores extraídos do motor: preço 2.447,48 (DAS 0,0955 + ICMS 0,18 no divisor, custo 916,58); por dentro
-    // sem IBS/CBS por fora → fração embutida = 2.447,48 × 1% × 1 = 24,47; ICMS INCLUDED credita pela regra A2.
+  it('2027 (A2): comprador B2B credita o ICMS-sublimite INCLUDED (439,68) + fração embutida (24,43) = 464,11', () => {
+    // valores extraídos do motor: preço 2.442,67 (DAS 0,0955 + ICMS 0,18 no divisor, custo 914,78 — 6f: IBS/CBS da compra sem o ICMS); por dentro
+    // sem IBS/CBS por fora → fração embutida = 2.442,67 × 1% × 1 = 24,43; ICMS INCLUDED credita pela regra A2.
     const c = colunaDoAno(res, 2027)
-    expect(valorTributo(c.preco.tributosNoPreco, 'ICMS')).toBe('440.55')
-    expect(c.comprador.creditoComprador.toDecimalString()).toBe('465.02')
+    expect(valorTributo(c.preco.tributosNoPreco, 'ICMS')).toBe('439.68')
+    expect(c.comprador.creditoComprador.toDecimalString()).toBe('464.11')
   })
 })
 
@@ -505,7 +507,7 @@ describe('AC-110 — 2026 compensável e falha isolada por ano', () => {
     expect(c2026.custo.custoLiquido.toDecimalString()).toBe('820.00')
     expect(c2026.avisos).toContain('ano-teste: IBS/CBS compensável — coluna equivale a HOJE')
     expect(res.avisos).not.toContain('ano-teste: IBS/CBS compensável — coluna equivale a HOJE') // aviso de coluna, não do caso
-    expect(c2026.comprador.creditoComprador.toDecimalString()).toBe('340.48') // A2: ICMS INCLUDED remanescente ≡ hoje
+    expect(c2026.comprador.creditoComprador.toDecimalString()).toBe('335.40') // A2: ICMS INCLUDED remanescente ≡ hoje
   })
 
   it('aliqIbsCbs lança em 2030 → SÓ a coluna 2030 vira ColunaErro com motivo; as demais calculam', async () => {
@@ -638,17 +640,17 @@ describe('AC-201 — dourado Presumido INDUSTRIAL (ipi_saida 10%, is 0; insumo c
     expect(h.custo.creditosTotal.toDecimalString()).toBe('280.00')
   })
 
-  it('HOJE: INCLUDED igual comércio (preço 1.891,58; ICMS 340,48 + PISCOFINS 69,04) e IPI 10% POR FORA = 189,16 (G04)', () => {
+  it('HOJE: INCLUDED igual comércio (preço 1.863,34; ICMS 335,40 + PISCOFINS 55,77) e IPI 10% POR FORA = 186,33 (G04)', () => {
     const h = res.hoje
-    expect(h.preco.precoEconomico.toDecimalString()).toBe('1891.58') // IPI por fora NÃO entra no divisor
-    expect(valorTributo(h.preco.tributosNoPreco, 'ICMS')).toBe('340.48')
-    expect(valorTributo(h.preco.tributosNoPreco, 'PISCOFINS')).toBe('69.04')
-    expect(valorTributo(h.preco.tributosPorFora, 'IPI')).toBe('189.16') // 10% × preço econômico, 1 arredondamento
-    expect(h.preco.totalTributosPorFora.toDecimalString()).toBe('189.16')
+    expect(h.preco.precoEconomico.toDecimalString()).toBe('1863.34') // IPI por fora NÃO entra no divisor
+    expect(valorTributo(h.preco.tributosNoPreco, 'ICMS')).toBe('335.40')
+    expect(valorTributo(h.preco.tributosNoPreco, 'PISCOFINS')).toBe('55.77')
+    expect(valorTributo(h.preco.tributosPorFora, 'IPI')).toBe('186.33') // 10% × preço econômico, 1 arredondamento
+    expect(h.preco.totalTributosPorFora.toDecimalString()).toBe('186.33')
     // total da nota = preço econômico + IPI por fora (§13.3)
-    expect(h.preco.totalNota.toDecimalString()).toBe('2080.74')
-    expect(h.preco.precoEconomico.add(m('189.16')).toDecimalString()).toBe(h.preco.totalNota.toDecimalString())
-    expect(h.preco.lucroUnitario.toDecimalString()).toBe('378.32') // lucro não muda: IPI é por fora
+    expect(h.preco.totalNota.toDecimalString()).toBe('2049.67')
+    expect(h.preco.precoEconomico.add(m('186.33')).toDecimalString()).toBe(h.preco.totalNota.toDecimalString())
+    expect(h.preco.lucroUnitario.toDecimalString()).toBe('372.66') // lucro não muda: IPI é por fora
   })
 
   it('HOJE: regras citam a linha IPI OUTSIDE do set INDUSTRIA @1 com a alíquota do caso (fonte input)', () => {
@@ -659,9 +661,9 @@ describe('AC-201 — dourado Presumido INDUSTRIAL (ipi_saida 10%, is 0; insumo c
     ])
   })
 
-  it('HOJE: comprador NÃO credita o IPI por fora (v1 §13.3) — crédito só ICMS 340,48; memória registra a limitação', () => {
-    expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('340.48')
-    expect(res.hoje.comprador.custoCompradorLiquido.toDecimalString()).toBe('1740.26') // 2.080,74 − 340,48 (paga o IPI)
+  it('HOJE: comprador NÃO credita o IPI por fora (v1 §13.3) — crédito só ICMS 335,40; memória registra a limitação', () => {
+    expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('335.40')
+    expect(res.hoje.comprador.custoCompradorLiquido.toDecimalString()).toBe('1714.27') // 2.049,67 − 335,40 (paga o IPI)
     expect(res.hoje.comprador.memoria.map((p) => p.valor).join(' '))
       .toContain('IPI por fora não creditado ao comprador (v1 — cliente industrial creditaria; S4)')
   })
@@ -671,12 +673,12 @@ describe('AC-201 — dourado Presumido INDUSTRIAL (ipi_saida 10%, is 0; insumo c
     const h = res.hoje
     expect(c.custo.custoLiquido.toDecimalString()).toBe('820.00') // crédito velho de IPI remanesce em 2026
     expect(c.preco.precoEconomico.toDecimalString()).toBe(h.preco.precoEconomico.toDecimalString())
-    expect(valorTributo(c.preco.tributosPorFora, 'IPI')).toBe('189.16')
+    expect(valorTributo(c.preco.tributosPorFora, 'IPI')).toBe('186.33')
     expect(c.preco.totalNota.toDecimalString()).toBe(h.preco.totalNota.toDecimalString())
     expect(c.preco.lucroUnitario.toDecimalString()).toBe(h.preco.lucroUnitario.toDecimalString())
     // comprador: o IPI por fora é CONDICIONAL e NÃO credita nem no ramo reforma (v1) — invariante preservado
-    expect(c.comprador.creditoComprador.toDecimalString()).toBe('340.48')
-    expect(c.comprador.custoCompradorLiquido.toDecimalString()).toBe('1740.26')
+    expect(c.comprador.creditoComprador.toDecimalString()).toBe('335.40')
+    expect(c.comprador.custoCompradorLiquido.toDecimalString()).toBe('1714.27')
     expect(c.comprador.memoria.map((p) => p.valor).join(' ')).toContain('IPI por fora não creditado ao comprador')
   })
 
@@ -695,7 +697,7 @@ describe('AC-201 — dourado Presumido INDUSTRIAL (ipi_saida 10%, is 0; insumo c
     expect(c.custo.creditosPorTributo.ICMS.toDecimalString()).toBe('180.00')
     expect(c.custo.creditosPorTributo.IPI.toDecimalString()).toBe('0.00') // IPI não tem remanescente de 2027
     expect(c.preco.precoEconomico.toDecimalString()).toBe('1547.87')
-    expect(c.comprador.creditoComprador.toDecimalString()).toBe('294.10') // ICMS 278,62 + IBS 1,55 + CBS 13,93
+    expect(c.comprador.creditoComprador.toDecimalString()).toBe('291.31') // ICMS 278,62 + IBS 1,27 + CBS 11,42
   })
 
   it('2033 ≡ AC-101 2033 quando isRate=0 (custo neutro p/ quem credita; sem IPI, sem IS)', () => {
@@ -723,23 +725,23 @@ describe('AC-204 — Imposto Seletivo 8% (2027+ por fora, não creditável, base
 
   it('HOJE: sem linha IS (estrutura ≤2026 não a tem — o catálogo comanda) e colunas ≡ AC-201', () => {
     expect(res.hoje.regras.map((x) => x.codigo)).toEqual(['ICMS', 'PISCOFINS', 'IPI'])
-    expect(res.hoje.preco.totalNota.toDecimalString()).toBe('2080.74')
+    expect(res.hoje.preco.totalNota.toDecimalString()).toBe('2049.67')
   })
 
-  it('2027: linha IS 8% por fora (123,83) somando na nota (1.687,18); regras citam IS OUTSIDE do set @2', () => {
+  it('2027: linha IS 8% por fora (123,83) somando na nota (1.684,39); regras citam IS OUTSIDE do set @2', () => {
     const c = colunaDoAno(res, 2027)
     expect(c.regras).toContainEqual(
       { codigo: 'IS', aliquota: '0.08', modo: 'OUTSIDE', ruleVersion: 'PRECIFICACAO-TRIBUTOS-INDUSTRIA-PRESUMIDO@2' },
     )
     expect(valorTributo(c.preco.tributosPorFora, 'IS')).toBe('123.83')
-    expect(c.preco.totalTributosPorFora.toDecimalString()).toBe('139.31') // IBS 1,55 + CBS 13,93 + IS 123,83
-    expect(c.preco.totalNota.toDecimalString()).toBe('1687.18')
+    expect(c.preco.totalTributosPorFora.toDecimalString()).toBe('136.52') // IBS 1,27 + CBS 11,42 + IS 123,83 (o IS não tem base reduzida)
+    expect(c.preco.totalNota.toDecimalString()).toBe('1684.39')
   })
 
-  it('2027: comprador NÃO credita o IS (BR-002, NAO_RECUPERAVEL) — crédito segue 294,10; custo paga o IS', () => {
+  it('2027: comprador NÃO credita o IS (BR-002, NAO_RECUPERAVEL) — crédito segue 291,31; custo paga o IS', () => {
     const c = colunaDoAno(res, 2027)
-    expect(c.comprador.creditoComprador.toDecimalString()).toBe('294.10') // ICMS + IBS + CBS, sem IS
-    expect(c.comprador.custoCompradorLiquido.toDecimalString()).toBe('1393.08') // 1.687,18 − 294,10
+    expect(c.comprador.creditoComprador.toDecimalString()).toBe('291.31') // ICMS + IBS + CBS, sem IS
+    expect(c.comprador.custoCompradorLiquido.toDecimalString()).toBe('1393.08') // 1.684,39 − 291,31
   })
 
   it('2033: IS 89,54 por fora; total 1.505,37; comprador credita só IBS+CBS 296,59 → custo 1.208,78', () => {
@@ -1129,11 +1131,11 @@ describe('AC-303b — sublimite no SERVIÇO (LC 123 art. 13-A): quem sai do DAS 
     expect(c.preco.precoEconomico.toDecimalString()).toBe('582.80')
   })
 
-  it('o ISS-sublimite NÃO credita ao comprador (≠ ICMS-sublimite): 2027 credita só IBS+CBS = 6,46', () => {
+  it('o ISS-sublimite NÃO credita ao comprador (≠ ICMS-sublimite): 2027 credita só IBS+CBS = 6,13', () => {
     const c = colunaDoAno(res, 2027)
     expect(valorTributo(c.preco.tributosNoPreco, 'ISS')).toBe('32.27') // no preço, mas fora do crédito
-    expect(c.comprador.creditoComprador.toDecimalString()).toBe('6.46') // IBS 0,65 + CBS 5,81
-    expect(c.comprador.custoCompradorLiquido.toDecimalString()).toBe('645.49')
+    expect(c.comprador.creditoComprador.toDecimalString()).toBe('6.13') // IBS 0,61 + CBS 5,52 — base sem o ISS (LC 214 art. 12 §2º V)
+    expect(c.comprador.custoCompradorLiquido.toDecimalString()).toBe('645.50')
   })
 
   it('REGRESSÃO comércio (1a em produção): acima do sublimite segue ICMS + a string de aviso ANTIGA', async () => {
@@ -1212,12 +1214,12 @@ describe('§13.3/§14.3 — o IS por fora NÃO apaga o crédito embutido do Simp
   // fora. Com o ramo em `else if`, `tributosPorFora.length > 0` vencia, somava 0 recuperável (IS nunca
   // credita) e o crédito embutido do comprador B2B NUNCA era aplicado. Dourados do motor: com IS e sem IS o
   // crédito é o MESMO (só a nota muda, porque o comprador paga o Seletivo).
-  it('INDÚSTRIA Simples por dentro com IS 8%: crédito idêntico ao caso sem IS (16,35 em 2027; 435,11 em 2033)', async () => {
+  it('INDÚSTRIA Simples por dentro com IS 8%: crédito idêntico ao caso sem IS (16,32 em 2027; 435,11 em 2033)', async () => {
     const comIs = await calcularColunas(
       { ...casoSimplesII('por_dentro'), isRate: r('0.08') }, [INSUMO_AC201], PROV_IND_SIMPLES, [2027, 2033],
     )
     const semIs = await calcularColunas(casoSimplesII('por_dentro'), [INSUMO_AC201], PROV_IND_SIMPLES, [2027, 2033])
-    for (const [ano, credito] of [[2027, '16.35'], [2033, '435.11']] as const) {
+    for (const [ano, credito] of [[2027, '16.32'], [2033, '435.11']] as const) {
       const c = colunaDoAno(comIs, ano)
       expect(c.preco.tributosPorFora.map((t) => t.codigo)).toEqual(['IS']) // IBS/CBS ficam no DAS; o IS não
       expect(c.comprador.creditoComprador.toDecimalString()).toBe(credito)
@@ -1225,9 +1227,9 @@ describe('§13.3/§14.3 — o IS por fora NÃO apaga o crédito embutido do Simp
       // o crédito NÃO vem do por-fora (o IS é NAO_RECUPERAVEL): vem da fração embutida
       expect(c.comprador.memoria.map((p) => p.valor).join(' ')).toContain('LC 214 art. 41')
     }
-    // o IS entra na NOTA (o comprador paga o Seletivo): 2027 = 1.635,29 + 130,82
-    expect(colunaDoAno(comIs, 2027).preco.totalNota.toDecimalString()).toBe('1766.11')
-    expect(colunaDoAno(comIs, 2027).comprador.custoCompradorLiquido.toDecimalString()).toBe('1749.76')
+    // o IS entra na NOTA (o comprador paga o Seletivo): 2027 = 1.632,07 + 130,57
+    expect(colunaDoAno(comIs, 2027).preco.totalNota.toDecimalString()).toBe('1762.64')
+    expect(colunaDoAno(comIs, 2027).comprador.custoCompradorLiquido.toDecimalString()).toBe('1746.32')
   })
 
   it('SERVIÇO Simples por dentro com IS 8%: mesma coisa (5,45 em 2027; 144,47 em 2033)', async () => {
@@ -1280,8 +1282,8 @@ describe('AC-410 — comércio, indústria e serviço PUROS atravessam o dispatc
     const res = await calcularColunas(CASO_PRESUMIDO, [COMPRA_AC101], PROV_PRESUMIDO, [2027, 2033])
     expect(res.porParcela).toBeUndefined()
     expect(res.hoje.custo.custoLiquido.toDecimalString()).toBe('820.00')
-    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('1891.58')
-    expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('340.48')
+    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('1863.34')
+    expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('335.40')
     expect(colunaDoAno(res, 2033).preco.totalNota.toDecimalString()).toBe('1415.83')
     expect(res.avisos.some((a) => a.includes('enquadramento') || a.includes('retenções na fonte') || a.includes('RBT12'))).toBe(false)
   })
@@ -1290,8 +1292,8 @@ describe('AC-410 — comércio, indústria e serviço PUROS atravessam o dispatc
     const res = await calcularColunas(CASO_INDUSTRIAL, [INSUMO_AC201], PROV_IND_PRESUMIDO, [2033])
     expect(res.porParcela).toBeUndefined()
     expect(res.hoje.custo.custoLiquido.toDecimalString()).toBe('820.00')
-    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('1891.58')
-    expect(res.hoje.preco.totalNota.toDecimalString()).toBe('2080.74')
+    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('1863.34')
+    expect(res.hoje.preco.totalNota.toDecimalString()).toBe('2049.67')
     expect(res.avisos.some((a) => a.includes('enquadramento') || a.includes('retenções na fonte'))).toBe(false)
   })
 

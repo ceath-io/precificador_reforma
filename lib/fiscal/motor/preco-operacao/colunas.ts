@@ -111,8 +111,14 @@ const RATE_UNIT = BigInt(10) ** RATE_SCALE // 1,0 em escala 10
  *  `pis_cofins_regime` entrou no registro do caso (AC-907), então o hash muda para TODO caso, mesmo os
  *  que nunca verão o campo (Presumido, Simples). É a mesma decisão e o mesmo efeito colateral da
  *  S2/S3/S4, e o bump apenas torna explícito o que o hash já faria: os snapshots anteriores param de
- *  valer e a tela pede recálculo. */
-export const ENGINE_VERSION_PRECO_OPERACAO = 'preco-operacao-6e'
+ *  valer e a tela pede recálculo.
+ *
+ *  6f (30-nov-2026, hub CEATH): bump 6e→6f porque o NÚMERO muda com a mesma entrada — as bases legais
+ *  (ver BASE_PIS_COFINS_SEM): PIS/COFINS sem o ICMS (STF Tema 69), IBS/CBS sem ICMS/ISS/PIS/COFINS na
+ *  transição (LC 214 art. 12 §2º V), também na compra e no crédito de PIS/COFINS do comprador (Lei
+ *  14.592/2023). O hash do caso não muda (nenhum campo novo); é o bump que faz os resultados gravados em
+ *  6e virarem `motor_antigo` e a tela pedir recálculo. */
+export const ENGINE_VERSION_PRECO_OPERACAO = 'preco-operacao-6f'
 
 /** HOJE = estrutura do set do catálogo vigente em 2026 (§8): o catálogo é a autoridade da ESTRUTURA. */
 export const DATA_HOJE_CATALOGO = '2026-06-01'
@@ -175,6 +181,23 @@ const AVISO_RETENCOES_FORA =
 // serviço, linha antiga do banco), é IGNORADO — nunca aplicado — e o usuário vê por quê.
 const AVISO_ENQUADRAMENTO_FORA_DE_DOMINIO =
   'enquadramento misto informado foi IGNORADO: ele só se aplica quando a nota tem item de serviço E item de mercadoria (§15.2) — sem isso não há duas bases a enquadrar'
+// 6f (30-nov-2026) — BASES LEGAIS. Dois tributos não incidem sobre o preço cheio, e o motor calculava como se
+// incidissem (achado na comparação com o simulador do e-Auditoria: mesmo caso, mesmas premissas, o resto bate —
+// a menos de 1 centavo onde ele arredonda a base antes e o motor faz a divisão exata, G02):
+//   · PIS/COFINS da saída SEM o ICMS na base — STF, RE 574.706 (Tema 69; efeitos desde 15/03/2017). Vale no
+//     cumulativo (Presumido, 3,65%) e no não cumulativo (Real, 9,25%). O ISS FICA na base por decisão: o STF
+//     julgou o Tema 118 (RE 592.616) em 21/10/2026 tirando-o, mas a modulação dos efeitos ficou para os
+//     embargos — até ela (e a posição da RFB), a premissa é a conservadora, como no Tema 69 até 2021.
+//   · IBS/CBS SEM ICMS, ISS, PIS e COFINS — LC 214/2025 art. 12 §2º V ("de 1º de janeiro de 2026 a 31 de
+//     dezembro de 2032"). Em 2033 esses tributos já não estão na coluna e a regra fica inerte sozinha.
+// FORA de propósito: o DAS do Simples (a parcela de ICMS/ISS/PIS/COFINS dentro do DAS não é tributo destacado
+// na operação, e não há norma que mande tirá-la — o motor não tira), o IS (base própria, já declarada
+// simplificada) e os NAO_REFORMADO (natureza desconhecida: ficam na base). O ICMS/ISS sintético do sublimite
+// é ICMS/ISS de verdade, recolhido fora do DAS: sai da base como qualquer outro.
+const BASE_PIS_COFINS_SEM: readonly string[] = ['ICMS']
+const FUNDAMENTO_PIS_COFINS = 'sem ICMS: STF, RE 574.706, Tema 69'
+const BASE_IBS_CBS_SEM: readonly string[] = ['ICMS', 'ISS', 'PISCOFINS']
+const FUNDAMENTO_IBS_CBS = 'sem ICMS, ISS, PIS e COFINS: LC 214/2025, art. 12, § 2º, V'
 const RULE_NAO_REFORMADO = 'nao-reformado@caso' // alíquota vem do caso (BR-103), não do catálogo
 const RULE_SUBLIMITE = 'sublimite@lc123-art13a' // linha sintética: ICMS (revenda/fabricação) ou ISS (serviço) fora do DAS
 
@@ -244,6 +267,18 @@ function validarContexto(caso: CasoPrecificacao, prov: ProvedoresColunas): Pick<
     )
   }
   return {}
+}
+
+/** 6f: marca nas linhas de PIS/COFINS e IBS/CBS o que sai da base delas (ver BASE_PIS_COFINS_SEM). É a
+ *  ÚLTIMA coisa antes de formar o preço, com a coluna completa (sublimite e não reformados já dentro). */
+function comBasesLegais(especs: EspecTributo[]): EspecTributo[] {
+  return especs.map((t) => {
+    if (t.codigo === 'PISCOFINS') return { ...t, excluiDaBase: BASE_PIS_COFINS_SEM, fundamentoBase: FUNDAMENTO_PIS_COFINS }
+    if (t.codigo === 'IBS' || t.codigo === 'CBS') {
+      return { ...t, excluiDaBase: BASE_IBS_CBS_SEM, fundamentoBase: FUNDAMENTO_IBS_CBS }
+    }
+    return t
+  })
 }
 
 /** Linhas `tributo_nao_reformado` → EspecTributo INCLUDED idênticos em todas as colunas (BR-103). */
@@ -422,7 +457,7 @@ function tributosEstruturaHoje(plano: PlanoColunas, regras: RegraTributo[]): { e
   // §14.3 (S3): aviso ESTRUTURAL do Anexo IV (CPP fora do DAS) — nasce onde os avisos do Simples de
   // estrutura-HOJE nascem, p/ valer também nas colunas HOJE e 2026.
   if (plano.simples?.anexo === 'IV') avisos.push(AVISO_ANEXO_IV_CPP)
-  return { especs: [...especs, ...plano.naoReformados], avisos }
+  return { especs: comBasesLegais([...especs, ...plano.naoReformados]), avisos }
 }
 
 /** Fecha uma coluna: forma o preço no objetivo (§5.4), calcula o comprador (§5.5) e a lista de auditoria. */
@@ -562,6 +597,7 @@ async function colunaReforma(plano: PlanoColunas, ano: number): Promise<ColunaRe
     }
   }
   especs.push(...plano.naoReformados)
+  const especsComBase = comBasesLegais(especs)
   const custo = custoLiquidoReforma(plano.componentes, plano.vendedorComNaturezas, {
     ano,
     aliqIbsCbs: aliq.total,
@@ -570,7 +606,7 @@ async function colunaReforma(plano: PlanoColunas, ano: number): Promise<ColunaRe
     fracaoIcmsQueSai: Rate.fromScaled(RATE_UNIT - fracaoIcmsVigente(ano).scaled),
     pisCofinsIpiSaem: !pisCofinsVigente(ano),
   })
-  return fecharColuna(plano, 'reforma', ano, custo, especs, aliq.total, avisos, aliq.ruleVersionNominais)
+  return fecharColuna(plano, 'reforma', ano, custo, especsComBase, aliq.total, avisos, aliq.ruleVersionNominais)
 }
 
 /**

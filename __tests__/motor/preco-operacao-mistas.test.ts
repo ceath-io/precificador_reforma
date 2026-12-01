@@ -9,25 +9,25 @@
  *
  * O DOURADO (§15.0, AC-401): Presumido, {revenda, servico}, custos líquidos 10.000 (máquina) + 2.000
  * (instalação), ICMS 18% na mercadoria e ISS 5% no serviço, PIS/COFINS 3,65%, matriz 5/2/8 + margem 20%,
- * keep_margin_percent. Denominadores: mercadoria 1 − 0,35 − (0,18 + 0,0365) = 0,4335; serviço 1 − 0,35 −
- * (0,05 + 0,0365) = 0,5635.
- *   repartido  → 23.068,05 + 3.549,25 = 26.617,30 · lucro 5.323,47 · margem 20,00003757%
- *   achatado   → 31.290,74 (+4.673,44 = +17,5579%), com ICMS 5.632,33 sobre a INSTALAÇÃO e ISS 1.564,54
+ * keep_margin_percent. Denominadores: mercadoria 1 − 0,35 − (0,18 + 0,0365 × 0,82) = 0,440070 (6f: PIS/COFINS sem o ICMS, Tema 69); serviço 1 − 0,35 −
+ * (0,05 + 0,0365) = 0,5635 (o ISS fica na base do PIS/COFINS — ver BASE_PIS_COFINS_SEM em colunas.ts).
+ *   repartido  → 22.723,66 + 3.549,25 = 26.272,91 · lucro 5.254,59 · margem 20,00003045%
+ *   achatado   → 30.763,71 (+4.490,80 = +17,0928%), com ICMS 5.537,47 sobre a INSTALAÇÃO e ISS 1.538,19
  *                sobre a MÁQUINA — a bitributação que a decomposição existe para evitar
  *   2033       → repartido 15.384,62 + 3.076,92 = 18.461,54 ≡ achatado 18.461,54 AO CENTAVO
  *
  * CORREÇÕES DO CONTRATO ENTRE CAMADAS (09-set, pós-auditoria) — os 4 ALTA eram a MESMA família de bug: cada
  * camada foi testada contra o que ELA acreditava, e o produto saía errado com os portões verdes.
  *   C1 "ausência ≠ zero": alíquota em branco na parcela HERDA a do caso; `0` explícito é ISENÇÃO. O dourado
- *      com parcelas NUAS devolve 26.617,30 (antes 19.559,90 — as 4 colunas eram `not null default 0`, e o
+ *      com parcelas NUAS devolve 26.272,91 (antes 19.559,90 — as 4 colunas eram `not null default 0`, e o
  *      motor coalescia p/ 0: −26,44% no preço). O 19.559,90 agora só é alcançável com 0 EXPLÍCITO nos dois.
  *   C2 enquadramento só quando serviço encontra mercadoria: {revenda, fabricacao} calcula sem enquadramento
- *      (23.068,05 + 6.079,03 = 29.147,08); {revenda, servico} sem enquadramento continua recusado.
+ *      (22.723,66 + 6.025,55 = 28.749,21); {revenda, servico} sem enquadramento continua recusado.
  *   C3 keep_unit_profit: lucro-alvo POR ITEM (simétrico ao preço); em branco herda o do caso, nunca estoura.
  *   C4 decompor sempre que há ITENS: duas mercadorias 9.000@18% + 3.000@7% dão ICMS 1.830,00 — achatar no
  *      caso daria 2.160,00, descartando as alíquotas por item que a §15.3 nomeia como o cenário a corrigir.
  *   C5 enquadramento FORA do domínio é IGNORADO (nunca colapsa): {revenda, fabricacao} com `icms_total`
- *      segue 29.147,08 decomposto — o colapso dava 29.988,47, R$ 841,39 de uma pergunta nunca feita.
+ *      segue 28.749,21 decomposto — o colapso dava 29.988,47, R$ 841,39 de uma pergunta nunca feita.
  */
 import { calcularColunas, ColunasInvalidas } from '@/lib/fiscal/motor/preco-operacao/colunas'
 import {
@@ -398,36 +398,36 @@ describe('decompositor — temItensDeOrcamento, casoDaParcela, componentesDaParc
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 // AC-401 — o dourado do §15.0
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
-describe('AC-401 — dourado misto Presumido {revenda, servico}: 23.068,05 + 3.549,25 = 26.617,30', () => {
+describe('AC-401 — dourado misto Presumido {revenda, servico}: 22.723,66 + 3.549,25 = 26.272,91', () => {
   let res: ResultadoColunas
   beforeAll(async () => {
     res = await calcularColunas(CASO_MISTO, COMPONENTES_401, PROV_MISTO, [2033])
   })
 
-  it('HOJE consolidado: custo 12.000,00 → preço 26.617,30; lucro 5.323,47; margem 20,00003757%', () => {
+  it('HOJE consolidado: custo 12.000,00 → preço 26.272,91; lucro 5.254,59; margem 20,00003045%', () => {
     const h = res.hoje
     expect(h.lado).toBe('hoje')
     expect(h.ano).toBeUndefined()
     expect(h.custo.custoLiquido.toDecimalString()).toBe('12000.00')
-    expect(h.preco.precoEconomico.toDecimalString()).toBe('26617.30')
-    expect(h.preco.totalNota.toDecimalString()).toBe('26617.30')
-    expect(h.preco.lucroUnitario.toDecimalString()).toBe('5323.47')
+    expect(h.preco.precoEconomico.toDecimalString()).toBe('26272.91')
+    expect(h.preco.totalNota.toDecimalString()).toBe('26272.91')
+    expect(h.preco.lucroUnitario.toDecimalString()).toBe('5254.59')
     // BR-105: lucro ÷ preço econômico, UMA divisão sobre as somas (não a média das margens das parcelas)
-    expect(h.preco.margemSobrePrecoEconomico.scaled).toBe(BigInt(2000003757))
+    expect(h.preco.margemSobrePrecoEconomico.scaled).toBe(BigInt(2000003045))
   })
 
-  it('as parcelas: mercadoria 23.068,05 (÷0,4335) e serviço 3.549,25 (÷0,5635) — Σ = o consolidado', () => {
+  it('as parcelas: mercadoria 22.723,66 (÷0,440070) e serviço 3.549,25 (÷0,5635) — Σ = o consolidado', () => {
     const merc = item(res, 1).colunas.hoje
     const serv = item(res, 2).colunas.hoje
     expect(item(res, 1).natureza).toBe('revenda')
     expect(item(res, 2).natureza).toBe('servico')
     expect(merc.custo.custoLiquido.toDecimalString()).toBe('10000.00')
     expect(serv.custo.custoLiquido.toDecimalString()).toBe('2000.00')
-    expect(merc.preco.precoEconomico.toDecimalString()).toBe('23068.05')
+    expect(merc.preco.precoEconomico.toDecimalString()).toBe('22723.66')
     expect(serv.preco.precoEconomico.toDecimalString()).toBe('3549.25')
-    expect(merc.preco.lucroUnitario.toDecimalString()).toBe('4613.62')
+    expect(merc.preco.lucroUnitario.toDecimalString()).toBe('4544.74')
     expect(serv.preco.lucroUnitario.toDecimalString()).toBe('709.85')
-    expect(merc.preco.precoEconomico.add(serv.preco.precoEconomico).toDecimalString()).toBe('26617.30')
+    expect(merc.preco.precoEconomico.add(serv.preco.precoEconomico).toDecimalString()).toBe('26272.91')
   })
 
   it('ICMS SÓ na mercadoria e ISS SÓ no serviço — cada parcela com a família do catálogo da sua natureza', () => {
@@ -441,18 +441,18 @@ describe('AC-401 — dourado misto Presumido {revenda, servico}: 23.068,05 + 3.5
       { codigo: 'ISS', aliquota: '0.05', modo: 'INCLUDED', ruleVersion: 'PRECIFICACAO-TRIBUTOS-SERVICO-PRESUMIDO@1' },
       { codigo: 'PISCOFINS', aliquota: '0.0365', modo: 'INCLUDED', ruleVersion: 'PRECIFICACAO-TRIBUTOS-SERVICO-PRESUMIDO@1' },
     ])
-    expect(valorTributo(merc.preco.tributosNoPreco, 'ICMS')).toBe('4152.25')
+    expect(valorTributo(merc.preco.tributosNoPreco, 'ICMS')).toBe('4090.26')
     expect(valorTributo(merc.preco.tributosNoPreco, 'ISS')).toBeUndefined()
     expect(valorTributo(serv.preco.tributosNoPreco, 'ISS')).toBe('177.46')
     expect(valorTributo(serv.preco.tributosNoPreco, 'ICMS')).toBeUndefined()
   })
 
-  it('consolidado por CÓDIGO: ICMS 4.152,25 + ISS 177,46 + PIS/COFINS 971,53 (= 841,98 + 129,55, Σ sem re-arredondar)', () => {
+  it('consolidado por CÓDIGO: ICMS 4.090,26 + ISS 177,46 + PIS/COFINS 809,67 (= 680,12 + 129,55, Σ sem re-arredondar)', () => {
     const h = res.hoje
-    expect(valorTributo(h.preco.tributosNoPreco, 'ICMS')).toBe('4152.25')
+    expect(valorTributo(h.preco.tributosNoPreco, 'ICMS')).toBe('4090.26')
     expect(valorTributo(h.preco.tributosNoPreco, 'ISS')).toBe('177.46')
-    expect(valorTributo(h.preco.tributosNoPreco, 'PISCOFINS')).toBe('971.53')
-    expect(h.preco.totalTributosNoPreco.toDecimalString()).toBe('5301.24')
+    expect(valorTributo(h.preco.tributosNoPreco, 'PISCOFINS')).toBe('809.67')
+    expect(h.preco.totalTributosNoPreco.toDecimalString()).toBe('5077.39')
     // PIS/COFINS veio das DUAS famílias com a MESMA alíquota → alíquota preservada verbatim e as 2 ruleVersions
     expect(regraDe(h, 'PISCOFINS')).toEqual({
       codigo: 'PISCOFINS',
@@ -462,17 +462,17 @@ describe('AC-401 — dourado misto Presumido {revenda, servico}: 23.068,05 + 3.5
     })
   })
 
-  it('comprador B2B credita SÓ o ICMS da mercadoria (4.152,25) — o ISS não credita por construção (§5.5)', () => {
-    expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('4152.25')
+  it('comprador B2B credita SÓ o ICMS da mercadoria (4.090,26) — o ISS não credita por construção (§5.5)', () => {
+    expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('4090.26')
     expect(item(res, 2).colunas.hoje.comprador.creditoComprador.toDecimalString()).toBe('0.00')
-    expect(res.hoje.comprador.custoCompradorLiquido.toDecimalString()).toBe('22465.05')
+    expect(res.hoje.comprador.custoCompradorLiquido.toDecimalString()).toBe('22182.65')
   })
 
   it('a memória consolidada cita cada item do orçamento e o enquadramento respondido', () => {
     const memoria = [...res.hoje.custo.memoria, ...res.hoje.preco.memoria].map((p) => `${p.rotulo}=${p.valor}`)
     expect(memoria).toContain('Custo líquido · item 1 (revenda) Máquina=10000.00')
     expect(memoria).toContain('Custo líquido · item 2 (servico) Instalação=2000.00')
-    expect(memoria).toContain('Preço econômico (Σ dos itens)=26617.30')
+    expect(memoria).toContain('Preço econômico (Σ dos itens)=26272.91')
     expect(memoria.some((p) => p.includes('Enquadramento (§15.2)') && p.includes('bases_separadas_lc116_ressalva'))).toBe(true)
   })
 
@@ -486,15 +486,15 @@ describe('AC-401 — dourado misto Presumido {revenda, servico}: 23.068,05 + 3.5
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 // C1 (AC-401 bis) — "ausência ≠ zero": o dourado com os ITENS NUS
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
-describe('C1 — parcela SEM alíquota herda a do caso: o dourado do §15.0 sai igual, 26.617,30', () => {
+describe('C1 — parcela SEM alíquota herda a do caso: o dourado do §15.0 sai igual, 26.272,91', () => {
   it('itens NUS (alíquota só no caso) devolvem o dourado AO CENTAVO — antes da correção davam 19.559,90', async () => {
     const res = await calcularColunas({ ...CASO_MISTO, parcelas: [P_M_NUA, P_S_NUA] }, COMPONENTES_401, PROV_MISTO, [])
-    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('26617.30')
-    expect(res.hoje.preco.lucroUnitario.toDecimalString()).toBe('5323.47')
-    expect(res.hoje.preco.margemSobrePrecoEconomico.scaled).toBe(BigInt(2000003757))
-    expect(item(res, 1).colunas.hoje.preco.precoEconomico.toDecimalString()).toBe('23068.05') // ÷0,4335 (ICMS 18%)
+    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('26272.91')
+    expect(res.hoje.preco.lucroUnitario.toDecimalString()).toBe('5254.59')
+    expect(res.hoje.preco.margemSobrePrecoEconomico.scaled).toBe(BigInt(2000003045))
+    expect(item(res, 1).colunas.hoje.preco.precoEconomico.toDecimalString()).toBe('22723.66') // ÷0,440070 (ICMS 18%, PIS/COFINS sem o ICMS)
     expect(item(res, 2).colunas.hoje.preco.precoEconomico.toDecimalString()).toBe('3549.25') // ÷0,5635 (ISS 5%)
-    expect(valorTributo(res.hoje.preco.tributosNoPreco, 'ICMS')).toBe('4152.25')
+    expect(valorTributo(res.hoje.preco.tributosNoPreco, 'ICMS')).toBe('4090.26')
     expect(valorTributo(res.hoje.preco.tributosNoPreco, 'ISS')).toBe('177.46')
   })
 
@@ -544,16 +544,16 @@ describe('C2 — {revenda, fabricacao} calcula sem enquadramento; {revenda, serv
     parcelas: [P_MERCADORIA, P_FABRICADA],
   }
 
-  it('revenda + fabricação SEM enquadramento: 23.068,05 (÷0,4335) + 6.079,03 (÷0,4935) = 29.147,08', async () => {
+  it('revenda + fabricação SEM enquadramento: 22.723,66 (÷0,440070) + 6.025,55 = 28.749,21', async () => {
     const res = await calcularColunas(CASO_DUAS_MERCADORIAS, [MAQUINA, PECA], PROV_MISTO, [])
     expect(res.porParcela).toHaveLength(2)
-    expect(item(res, 1).colunas.hoje.preco.precoEconomico.toDecimalString()).toBe('23068.05')
-    expect(item(res, 2).colunas.hoje.preco.precoEconomico.toDecimalString()).toBe('6079.03')
-    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('29147.08')
+    expect(item(res, 1).colunas.hoje.preco.precoEconomico.toDecimalString()).toBe('22723.66')
+    expect(item(res, 2).colunas.hoje.preco.precoEconomico.toDecimalString()).toBe('6025.55')
+    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('28749.21')
     // cada item com a SUA alíquota de ICMS; consolidada = efetiva do agregado (Σ valor ÷ Σ base)
     expect(regraDe(item(res, 1).colunas.hoje, 'ICMS')?.aliquota).toBe('0.18')
     expect(regraDe(item(res, 2).colunas.hoje, 'ICMS')?.aliquota).toBe('0.12')
-    expect(valorTributo(res.hoje.preco.tributosNoPreco, 'ICMS')).toBe('4881.73') // 4.152,25 + 729,48
+    expect(valorTributo(res.hoje.preco.tributosNoPreco, 'ICMS')).toBe('4813.33') // 4.090,26 + 723,07
   })
 
   it('sem enquadramento respondido, NADA de enquadramento na memória nem nos avisos (nunca "não informado")', async () => {
@@ -564,7 +564,7 @@ describe('C2 — {revenda, fabricacao} calcula sem enquadramento; {revenda, serv
     expect(res.avisos.some((a) => a.includes('retenções na fonte'))).toBe(true)
   })
 
-  it('enquadramento fora do domínio NÃO colapsa: `icms_total` em {revenda, fabricacao} segue 29.147,08', async () => {
+  it('enquadramento fora do domínio NÃO colapsa: `icms_total` em {revenda, fabricacao} segue 28.749,21', async () => {
     // O bug: o dispatcher olhava só `enquadramentoMisto` para colapsar, sem perguntar se ele governava
     // algo ali. Com `icms_total` num caso de duas mercadorias, o caso virava UMA parcela e devolvia
     // 29.988,47 — R$ 841,39 a mais, por uma resposta a uma pergunta que nunca foi feita.
@@ -572,7 +572,7 @@ describe('C2 — {revenda, fabricacao} calcula sem enquadramento; {revenda, serv
       { ...CASO_DUAS_MERCADORIAS, enquadramentoMisto: 'icms_total' }, [MAQUINA, PECA], PROV_MISTO, [],
     )
     expect(res.porParcela).toHaveLength(2) // decompôs, não colapsou
-    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('29147.08')
+    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('28749.21')
     expect(res.avisos.some((a) => a.includes('IGNORADO') && a.includes('§15.2'))).toBe(true)
     // nem no colapso disfarçado: nenhum aviso afirmando que o enquadramento foi APLICADO
     expect(res.avisos.some((a) => a.startsWith('enquadramento icms_total'))).toBe(false)
@@ -597,13 +597,13 @@ describe('C3 — keep_unit_profit no misto: lucro-alvo por item, com herança do
     ...CASO_MISTO, objetivo: 'keep_unit_profit', ...extra,
   })
 
-  it('lucro-alvo POR ITEM (5.000 + 1.000): 23.677,98 + 3.929,27 = 27.607,25 e a Σ dos lucros bate', async () => {
+  it('lucro-alvo POR ITEM (5.000 + 1.000): 23.434,94 + 3.929,27 = 27.364,21 e a Σ dos lucros bate', async () => {
     const res = await calcularColunas(casoLucro({
       parcelas: [{ ...P_MERCADORIA, lucroAlvo: m('5000.00') }, { ...P_SERVICO, lucroAlvo: m('1000.00') }],
     }), COMPONENTES_401, PROV_MISTO, [])
-    expect(item(res, 1).colunas.hoje.preco.precoEconomico.toDecimalString()).toBe('23677.98') // (10.000+5.000)÷0,6335
+    expect(item(res, 1).colunas.hoje.preco.precoEconomico.toDecimalString()).toBe('23434.94') // (10.000+5.000)÷0,640070
     expect(item(res, 2).colunas.hoje.preco.precoEconomico.toDecimalString()).toBe('3929.27') // (2.000+1.000)÷0,7635
-    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('27607.25')
+    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('27364.21')
     // cada item entrega o SEU lucro-alvo; o R$ 0,01 do item 1 é o arredondamento do divisor (G04), não drift
     expect(item(res, 1).colunas.hoje.preco.lucroUnitario.toDecimalString()).toBe('4999.99')
     expect(item(res, 2).colunas.hoje.preco.lucroUnitario.toDecimalString()).toBe('1000.00')
@@ -618,7 +618,7 @@ describe('C3 — keep_unit_profit no misto: lucro-alvo por item, com herança do
     const res = await calcularColunas(casoLucro({ lucroAlvo: m('5323.47') }), COMPONENTES_401, PROV_MISTO, [])
     expect(item(res, 1).colunas.hoje.preco.lucroUnitario.toDecimalString()).toBe('5323.47')
     expect(item(res, 2).colunas.hoje.preco.lucroUnitario.toDecimalString()).toBe('5323.46')
-    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('33780.56')
+    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('33532.27')
     expect(res.hoje.preco.lucroUnitario.toDecimalString()).toBe('10646.93')
   })
 
@@ -668,7 +668,7 @@ describe('C4 — duas mercadorias com alíquotas próprias são DOIS itens, não
     expect(res.hoje.custo.custoLiquido.toDecimalString()).toBe('10000.00') // Σ exata: nenhum centavo criado
   })
 
-  it('UM item só = caso puro com o item explícito: mesmo preço do caminho puro (23.068,05), com porParcela de 1 linha', async () => {
+  it('UM item só = caso puro com o item explícito: mesmo preço do caminho puro (22.723,66), com porParcela de 1 linha', async () => {
     const [comItem, semItem] = await Promise.all([
       calcularColunas({ ...CASO_MISTO, naturezas: ['revenda'], enquadramentoMisto: undefined, parcelas: [P_MERCADORIA] },
         [MAQUINA], PROV_MISTO, [2033]),
@@ -678,7 +678,7 @@ describe('C4 — duas mercadorias com alíquotas próprias são DOIS itens, não
     expect(comItem.porParcela).toHaveLength(1)
     expect(semItem.porParcela).toBeUndefined()
     expect(comItem.hoje.preco.precoEconomico.toDecimalString()).toBe(semItem.hoje.preco.precoEconomico.toDecimalString())
-    expect(comItem.hoje.preco.precoEconomico.toDecimalString()).toBe('23068.05')
+    expect(comItem.hoje.preco.precoEconomico.toDecimalString()).toBe('22723.66')
     expect(comItem.hoje.regras).toEqual(semItem.hoje.regras)
     expect(colunaDoAno(comItem, 2033).preco.totalNota.toDecimalString()).toBe(colunaDoAno(semItem, 2033).preco.totalNota.toDecimalString())
     // com um item só não há rateio a explicar nem mistura a avisar: nada de ruído na memória/avisos
@@ -726,32 +726,32 @@ describe('C6 — §15.6: os dois eixos fora do DAS são lidos da estrutura do re
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
 // AC-402 — a contraprova do divisor único
 // ══════════════════════════════════════════════════════════════════════════════════════════════════
-describe('AC-402 — achatar num divisor único custaria +4.673,44 (+17,5579%)', () => {
-  it('mesmo custo (12.000) num divisor com ICMS 18% + ISS 5% + PIS/COFINS → 31.290,74', async () => {
+describe('AC-402 — achatar num divisor único custaria +4.490,80 (+17,0928%)', () => {
+  it('mesmo custo (12.000) num divisor com ICMS 18% + ISS 5% + PIS/COFINS → 30.763,71', async () => {
     const achatado = await calcularColunas(CASO_ACHATADO, COMPONENTES_401, PROV_ACHATADO, [])
     expect(achatado.hoje.custo.custoLiquido.toDecimalString()).toBe('12000.00')
-    expect(achatado.hoje.preco.precoEconomico.toDecimalString()).toBe('31290.74') // 12.000 ÷ 0,3835
+    expect(achatado.hoje.preco.precoEconomico.toDecimalString()).toBe('30763.71') // 12.000 ÷ 0,39007 (PIS/COFINS sem o ICMS; o ISS fica)
     expect(achatado.porParcela).toBeUndefined()
   })
 
-  it('a patologia: ICMS 5.632,33 incide sobre a INSTALAÇÃO e ISS 1.564,54 sobre a MÁQUINA (bitributação)', async () => {
+  it('a patologia: ICMS 5.537,47 incide sobre a INSTALAÇÃO e ISS 1.538,19 sobre a MÁQUINA (bitributação)', async () => {
     const achatado = await calcularColunas(CASO_ACHATADO, COMPONENTES_401, PROV_ACHATADO, [])
-    expect(valorTributo(achatado.hoje.preco.tributosNoPreco, 'ICMS')).toBe('5632.33')
-    expect(valorTributo(achatado.hoje.preco.tributosNoPreco, 'ISS')).toBe('1564.54')
+    expect(valorTributo(achatado.hoje.preco.tributosNoPreco, 'ICMS')).toBe('5537.47')
+    expect(valorTributo(achatado.hoje.preco.tributosNoPreco, 'ISS')).toBe('1538.19')
     // ...e a margem exibida continua "20%" sobre uma carga que não existe
-    expect(achatado.hoje.preco.margemSobrePrecoEconomico.scaled).toBe(BigInt(2000000639))
+    expect(achatado.hoje.preco.margemSobrePrecoEconomico.scaled).toBe(BigInt(1999996099))
   })
 
-  it('Δ = 31.290,74 − 26.617,30 = 4.673,44 = +17,5579% sobre o preço repartido', async () => {
+  it('Δ = 30.763,71 − 26.272,91 = 4.490,80 = +17,0928% sobre o preço repartido', async () => {
     const [misto, achatado] = await Promise.all([
       calcularColunas(CASO_MISTO, COMPONENTES_401, PROV_MISTO, []),
       calcularColunas(CASO_ACHATADO, COMPONENTES_401, PROV_ACHATADO, []),
     ])
     const repartido = misto.hoje.preco.precoEconomico
     const delta = achatado.hoje.preco.precoEconomico.sub(repartido)
-    expect(delta.toDecimalString()).toBe('4673.44')
-    // fração com 6 casas, em bigint (nunca float): 4.673,44 ÷ 26.617,30 = 0,175579 → +17,5579%
-    expect((delta.minor * BigInt(1000000)) / repartido.minor).toBe(BigInt(175579))
+    expect(delta.toDecimalString()).toBe('4490.80')
+    // fração com 6 casas, em bigint (nunca float): 4.490,80 ÷ 26.272,91 = 0,170928 → +17,0928%
+    expect((delta.minor * BigInt(1000000)) / repartido.minor).toBe(BigInt(170928))
   })
 })
 
@@ -862,15 +862,15 @@ describe('AC-405 — 2029-2032: ICMS ×0,9..0,6 (ADCT 128) e ISS ×0,9..0,6 (ADC
     expect(c.preco.precoEconomico.toDecimalString()).toBe('23797.59')
     expect(valorTributo(c.preco.tributosNoPreco, 'ICMS')).toBe('3319.67')
     expect(valorTributo(c.preco.tributosNoPreco, 'ISS')).toBe('148.76')
-    expect(c.preco.totalNota.toDecimalString()).toBe('26653.30')
+    expect(c.preco.totalNota.toDecimalString()).toBe('26237.09')
   })
 
-  it('2032 (fim da rampa): ICMS 1.992,62 e ISS 96,77 — preço 21.675,99, nota 26.986,61', () => {
+  it('2032 (fim da rampa): ICMS 1.992,62 e ISS 96,77 — preço 21.675,99, nota 26.474,71 (IBS/CBS sem o ICMS/ISS)', () => {
     const c = colunaDoAno(res, 2032)
     expect(c.preco.precoEconomico.toDecimalString()).toBe('21675.99')
     expect(valorTributo(c.preco.tributosNoPreco, 'ICMS')).toBe('1992.62')
     expect(valorTributo(c.preco.tributosNoPreco, 'ISS')).toBe('96.77')
-    expect(c.preco.totalNota.toDecimalString()).toBe('26986.61')
+    expect(c.preco.totalNota.toDecimalString()).toBe('26474.71')
   })
 
   it('um ano em erro numa parcela derruba SÓ aquele ano do consolidado, com o motivo citando o item', async () => {
@@ -901,13 +901,13 @@ describe('AC-406 — enquadramento obrigatório; icms_total/iss_total COLAPSAM p
     await expect(calcularColunas(semEnq, COMPONENTES_401, PROV_MISTO, [])).rejects.toThrow(/ENQUADRAMENTO_OBRIGATORIO/)
   })
 
-  it('icms_total: ICMS sobre o TOTAL (12.000 ÷ 0,4335 = 27.681,66), sem ISS, sem porParcela', async () => {
+  it('icms_total: ICMS sobre o TOTAL (12.000 ÷ 0,440070 = 27.268,39), sem ISS, sem porParcela', async () => {
     const res = await calcularColunas({ ...CASO_MISTO, enquadramentoMisto: 'icms_total' }, COMPONENTES_401, PROV_MISTO, [])
     expect(res.porParcela).toBeUndefined()
     expect(res.hoje.custo.custoLiquido.toDecimalString()).toBe('12000.00')
-    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('27681.66')
+    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('27268.39')
     expect(codigosDe(res.hoje)).toEqual(['ICMS', 'PISCOFINS'])
-    expect(valorTributo(res.hoje.preco.tributosNoPreco, 'ICMS')).toBe('4982.70')
+    expect(valorTributo(res.hoje.preco.tributosNoPreco, 'ICMS')).toBe('4908.31')
     expect(res.avisos.some((a) => a.includes('enquadramento icms_total')
       && a.includes('LC 87 art. 13 §1º II') && a.includes('LC 116 subitem 14.01'))).toBe(true)
   })
@@ -1011,20 +1011,20 @@ describe('AC-408 — duas linhas tributo_nao_reformado (8% × 32%), cada uma no 
     res = await calcularColunas(CASO_MISTO, [...COMPONENTES_401, IRPJ_MERCADORIA, IRPJ_SERVICO], PROV_MISTO, [])
   })
 
-  it('cada divisor recebe SÓ a sua presunção: mercadoria 24.137,10 (1,92%), serviço 4.109,31 (7,68%)', () => {
+  it('cada divisor recebe SÓ a sua presunção: mercadoria 23.760,31 (1,92%), serviço 4.109,31 (7,68%)', () => {
     const merc = item(res, 1).colunas.hoje
     const serv = item(res, 2).colunas.hoje
     expect(codigosDe(merc)).toEqual(['ICMS', 'PISCOFINS', 'NAO_REFORMADO:IRPJ/CSLL presumido 8%'])
     expect(codigosDe(serv)).toEqual(['ISS', 'PISCOFINS', 'NAO_REFORMADO:IRPJ/CSLL presumido 32%'])
-    expect(merc.preco.precoEconomico.toDecimalString()).toBe('24137.10')
+    expect(merc.preco.precoEconomico.toDecimalString()).toBe('23760.31')
     expect(serv.preco.precoEconomico.toDecimalString()).toBe('4109.31')
-    expect(merc.preco.margemSobrePrecoEconomico.scaled).toBe(BigInt(2000000000)) // margem-alvo preservada
+    expect(merc.preco.margemSobrePrecoEconomico.scaled).toBe(BigInt(1999994950)) // margem-alvo preservada (a menos de 1 centavo de arredondamento)
   })
 
-  it('consolidado: 463,43 (8%) + 315,59 (32%) em linhas SEPARADAS; preço 28.246,41', () => {
-    expect(valorTributo(res.hoje.preco.tributosNoPreco, 'NAO_REFORMADO:IRPJ/CSLL presumido 8%')).toBe('463.43')
+  it('consolidado: 456,20 (8%) + 315,59 (32%) em linhas SEPARADAS; preço 27.869,62', () => {
+    expect(valorTributo(res.hoje.preco.tributosNoPreco, 'NAO_REFORMADO:IRPJ/CSLL presumido 8%')).toBe('456.20')
     expect(valorTributo(res.hoje.preco.tributosNoPreco, 'NAO_REFORMADO:IRPJ/CSLL presumido 32%')).toBe('315.59')
-    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('28246.41')
+    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('27869.62')
   })
 
   it('a alíquota NÃO é rateada: cada linha chega INTEIRA na sua parcela (rateá-la mudaria o percentual)', () => {
@@ -1113,7 +1113,7 @@ describe('AC-410 — caso PURO segue o caminho 1a/2a/3a byte a byte (sem parcela
       { ...casoPuro(['revenda']), parcelas: [P_MERCADORIA] }, [MAQUINA], provPuro('revenda'), [],
     )
     expect(res.porParcela).toHaveLength(1)
-    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('23068.05')
+    expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('22723.66')
   })
 
   it('natureza mista sem parcelas continua BARRADA pelo motor profundo (a guarda do resolverEixo)', async () => {

@@ -10,7 +10,7 @@
  *   AC-102 Real: 727,50 ÷ (1 − 0,15 − 0,20 − 0,2725) = 1.927,15.
  * Comprador §5.5: A2 — no lado reforma o ICMS INCLUDED remanescente credita como hoje (2026: 340,48);
  *   A4/DP-8 — `creditaPisCofins` credita o NÃO-CUMULATIVO DO ADQUIRENTE = preço econômico ×
- *   pisCofinsCompradorRate INJETADA (1.891,58 × 0,0925 = 174,97), independe do regime do vendedor, e só
+ *   pisCofinsCompradorRate INJETADA ((1.891,58 − ICMS 340,48) × 0,0925 = 143,48 — 6f, Lei 14.592/2023), independe do regime do vendedor, e só
  *   enquanto PIS/COFINS vige na coluna (hoje/2026; depois 0).
  * Onde o motor difere do "número redondo" por arredondamento, o teste assere o valor REAL e explica no comentário.
  */
@@ -233,12 +233,12 @@ describe('comprador B2B/B2C (§5.5, AC-107) — o preço do vendedor não muda (
     expect(c.memoria.find((p) => p.rotulo === 'Crédito ICMS')!.valor).toBe('340.48')
   })
 
-  it('HOJE, cliente no Lucro Real (A4/DP-8): ICMS 340,48 + adquirente 1.891,58 × 0,0925 = 174,97 → crédito 515,45, custo 1.376,13', () => {
+  it('HOJE, cliente no Lucro Real (A4/DP-8): ICMS 340,48 + adquirente (1.891,58 − 340,48) × 0,0925 = 143,48 → crédito 483,96, custo 1.407,62', () => {
     // NÃO credita o PISCOFINS do vendedor (69,04): o crédito legal é o do ADQUIRENTE (Lei 10.833 art. 3º §1º)
     const c = custoCompradorOperacao(hoje, REGULAR_REAL, ctx({ lado: 'hoje', vendedorRegime: 'REAL', pisCofinsCompradorRate: r('0.0925') }))
-    expect(c.creditoComprador.toDecimalString()).toBe('515.45')
-    expect(c.custoCompradorLiquido.toDecimalString()).toBe('1376.13')
-    expect(c.memoria.find((p) => p.rotulo === 'Crédito PIS/COFINS do adquirente')!.valor).toBe('174.97')
+    expect(c.creditoComprador.toDecimalString()).toBe('483.96')
+    expect(c.custoCompradorLiquido.toDecimalString()).toBe('1407.62')
+    expect(c.memoria.find((p) => p.rotulo === 'Crédito PIS/COFINS do adquirente')!.valor).toBe('143.48')
     expect(c.memoria.map((p) => p.valor).join(' ')).toContain('independe do regime do vendedor')
   })
 

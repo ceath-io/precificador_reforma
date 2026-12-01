@@ -46,6 +46,9 @@
 //   §4.4 DP-2 base econômica = valorBruto − repasse × (tributos por dentro que saem no ano); IBS/CBS POR FORA
 //        sobre a base com a alíquota do ano INJETADA em `ParametrosReformaCusto.aliqIbsCbs` (produção lê da
 //        Calculadora oficial). Fornecedor SIMPLES_*: nada sai (base = valorBruto). Piso 0 na base/linha com aviso.
+//        6f: a base do IBS/CBS é a base econômica MENOS os tributos velhos que ainda ficam no preço no ano
+//        (ICMS+ST não saídos; PIS/COFINS/IPI enquanto vigentes) — LC 214 art. 12 §2º II e V. Com crédito
+//        integral o custo líquido não muda; muda o custo bruto (o que se paga) e o crédito parcial.
 //   A1/§4.5 TRANSIÇÃO (2026–2032): as linhas com crédito potencial mantêm TAMBÉM os CRÉDITOS VELHOS
 //        remanescentes — a MESMA matriz §4.1 aplicada sobre os destacados que NÃO saíram da base no ano:
 //        ICMS × (1 − fracaoIcmsQueSai) [UMA divisão]; PIS/COFINS integrais enquanto vigentes (2026), 0 depois;
@@ -536,6 +539,9 @@ function linhaComIbsCbs(
 
   // Fornecedor REGULAR (tributos por dentro saem da base, na medida do ano) ou SIMPLES_POR_FORA (nada a retirar)
   let tributosQueSaem = Money.zero()
+  // 6f: o que dos tributos VELHOS ainda fica no preço do fornecedor no ano — fora da base do IBS/CBS dele
+  // (LC 214 art. 12 §2º II e V: IPI, ICMS, ISS, PIS e COFINS não integram a base de 2026 a 2032).
+  let velhosQueFicam = Money.zero()
   if (c.fornecedorRegime === 'REGULAR') {
     const icms = ou0(c.tributos.icms)
     const pis = ou0(c.tributos.pis)
@@ -548,6 +554,9 @@ function linhaComIbsCbs(
     const icmsMaisSt = sumMoney([icms, icmsSt])
     const icmsQueSai = icmsMaisSt.applyRate(p.fracaoIcmsQueSai) // 1 arredondamento (fração do ano)
     tributosQueSaem = pisCofinsIpi.add(icmsQueSai)
+    // o complemento EXATO do que saiu (subtração de valores, sem novo arredondamento): o mesmo ICMS que gera
+    // o crédito velho remanescente (A1) é o que fica fora da base do IBS/CBS
+    velhosQueFicam = icmsMaisSt.sub(icmsQueSai).add(p.pisCofinsIpiSaem ? Money.zero() : sumMoney([pis, cofins, ipi]))
     memoria.push(
       `tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS ${pis.toDecimalString()} + COFINS ${cofins.toDecimalString()} + IPI ${ipi.toDecimalString()} ${p.pisCofinsIpiSaem ? `saem (extintos no ano) = ${pisCofinsIpi.toDecimalString()}` : 'NÃO saem (vigentes no ano) = 0.00'}; (ICMS ${icms.toDecimalString()} + ICMS-ST ${icmsSt.toDecimalString()}) × fração que sai ${rateStr(p.fracaoIcmsQueSai)} (ADCT 128) = ${icmsQueSai.toDecimalString()}; total ${tributosQueSaem.toDecimalString()}`,
     )
@@ -564,9 +573,18 @@ function linhaComIbsCbs(
     memoria.push('base econômica < 0 → piso 0 aplicado (§4.4)')
     base = Money.zero()
   }
-  const ibscbsCompra = base.applyRate(p.aliqIbsCbs) // 1 arredondamento (IBS/CBS por fora)
+  // 6f: a base do IBS/CBS é a base econômica SEM os tributos velhos que ainda ficam no preço no ano (LC 214
+  // art. 12 §2º V). Fornecedor SIMPLES por fora: nada destacado a tirar (velhosQueFicam = 0). Piso 0.
+  let baseIbsCbs = base.sub(velhosQueFicam)
+  if (baseIbsCbs.lt(Money.zero())) baseIbsCbs = Money.zero()
+  if (velhosQueFicam.gt(Money.zero()) && p.aliqIbsCbs.scaled > BigInt(0)) {
+    memoria.push(
+      `base do IBS/CBS = ${base.toDecimalString()} − tributos velhos que ficam no preço no ano ${velhosQueFicam.toDecimalString()} (LC 214/2025, art. 12, § 2º, V) = ${baseIbsCbs.toDecimalString()}`,
+    )
+  }
+  const ibscbsCompra = baseIbsCbs.applyRate(p.aliqIbsCbs) // 1 arredondamento (IBS/CBS por fora)
   const custoBruto = base.add(ibscbsCompra)
-  memoria.push(`IBS/CBS por fora = ${base.toDecimalString()} × ${aliq} (alíquota do ano ${p.ano}, injetada) = ${ibscbsCompra.toDecimalString()}`)
+  memoria.push(`IBS/CBS por fora = ${baseIbsCbs.toDecimalString()} × ${aliq} (alíquota do ano ${p.ano}, injetada) = ${ibscbsCompra.toDecimalString()}`)
   memoria.push(`custo bruto = base ${base.toDecimalString()} + IBS/CBS ${ibscbsCompra.toDecimalString()} = ${custoBruto.toDecimalString()}`)
   const credito = eleg.elegivel ? ibscbsCompra : Money.zero()
   memoria.push(`crédito IBSCBS ${credito.toDecimalString()} — ${eleg.regra}`)
