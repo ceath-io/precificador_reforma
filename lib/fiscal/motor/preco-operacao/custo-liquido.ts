@@ -241,6 +241,50 @@ interface ValoresSistemaVelho {
   pis: Money
   cofins: Money
   ipi: Money
+  /** 6g: PIS/COFINS ainda existem no ano (HOJE e 2026) — o crédito calculado pela base só vale enquanto existem */
+  pisCofinsVigente: boolean
+}
+
+/**
+ * 6g — crédito de PIS/COFINS do vendedor do Lucro Real não cumulativo PELA BASE LEGAL, e não pelo destacado:
+ * alíquota × (valor da aquisição − ICMS − ICMS-ST − IPI creditado). Leis 10.637/10.833 art. 3º (crédito sobre o
+ * valor dos bens adquiridos); §2º III, Lei 14.592/2023 (o ICMS da aquisição não entra; STJ Tema 1.364); STJ Tema
+ * 1.231 (o ICMS-ST não gera crédito ao substituído); o IPI que já é crédito não é custo. Independe do regime do
+ * fornecedor, inclusive do Simples (ADI SRF 15/2007). O ICMS sai da base mesmo quando não credita (item ST,
+ * prestador): ele "incidiu sobre a operação de aquisição". Cada tributo com UM arredondamento. O IPI que sai é o
+ * que a linha de fato credita: o do insumo do industrial e o que o override humano força no industrial.
+ */
+function creditoPisCofinsPelaBase(
+  c: Componente,
+  eixo: Natureza,
+  aliq: { pis: Rate; cofins: Rate },
+  memoria: string[],
+): [pis: Money, cofins: Money] {
+  const icms = ou0(c.tributos.icms)
+  const icmsSt = ou0(c.tributos.icmsSt)
+  const creditaIpi = eixo === 'fabricacao' && (c.tipo === 'insumo' || c.creditavelHojeOverride === true)
+  const ipiCreditado = creditaIpi ? ou0(c.tributos.ipi) : Money.zero()
+  let base = c.valorBruto.sub(icms).sub(icmsSt).sub(ipiCreditado)
+  if (base.lt(Money.zero())) base = Money.zero()
+  const pis = base.applyRate(aliq.pis)
+  const cofins = base.applyRate(aliq.cofins)
+  memoria.push(
+    `base do crédito PIS/COFINS = ${c.valorBruto.toDecimalString()} − ICMS ${icms.toDecimalString()} − ICMS-ST ${icmsSt.toDecimalString()}${ipiCreditado.gt(Money.zero()) ? ` − IPI creditado ${ipiCreditado.toDecimalString()}` : ''} = ${base.toDecimalString()} (Lei 14.592/2023; STJ Tema 1.231) → PIS ${rateStr(aliq.pis)} = ${pis.toDecimalString()}, COFINS ${rateStr(aliq.cofins)} = ${cofins.toDecimalString()}`,
+  )
+  return [pis, cofins]
+}
+
+/**
+ * 6g — a compra NÃO SUJEITA ao pagamento do PIS/COFINS não dá crédito (Lei 10.833 art. 3º §2º II; Lei 10.637
+ * idem): alíquota zero, suspensão, não incidência. O sinal é o da própria nota: fornecedor REGULAR com PIS e
+ * COFINS INFORMADOS e ambos zero (ausente ≠ zero — em branco é "não informado" e credita pela base). Fornecedor
+ * do Simples nunca destaca PIS/COFINS e credita mesmo assim (ADI SRF 15/2007), por isso o zero dele não conta.
+ * O item monofásico tem o seu próprio ramo (regimeItem).
+ */
+function compraSemPisCofins(c: Componente): boolean {
+  return c.fornecedorRegime === 'REGULAR'
+    && c.tributos.pis !== undefined && c.tributos.cofins !== undefined
+    && c.tributos.pis.minor === BigInt(0) && c.tributos.cofins.minor === BigInt(0)
 }
 
 /**
@@ -271,18 +315,28 @@ function creditosSistemaVelho(
   }
   if (c.creditavelHojeOverride === true) {
     const regra = `override humano: credita o ${qualif} (BR-104)`
+    // 6g: com as alíquotas do Real injetadas, o PIS/COFINS forçado é o da BASE LEGAL (não o destacado) — salvo
+    // na compra que a lei veda (monofásico; PIS e COFINS informados zero): aí o override força o destacado,
+    // como antes da 6g, e não um crédito de 9,25% que a nota diz não existir.
+    let pisO = pis
+    let cofinsO = cofins
+    if (vendedor.aliquotasCreditoPisCofins && c.regimeItem !== 'monofasico' && !compraSemPisCofins(c)) {
+      ;[pisO, cofinsO] = v.pisCofinsVigente
+        ? creditoPisCofinsPelaBase(c, eixo, vendedor.aliquotasCreditoPisCofins, memoria)
+        : [Money.zero(), Money.zero()]
+    }
     if (industrial) {
       // Industrial: o override alcança TAMBÉM o IPI — é assim que o humano força o crédito fora de insumo
       // (AC-205 "override disponível"); ICMS-ST segue nunca (não é crédito simples — §4.1/§4.3).
-      memoria.push(`override humano: credita ICMS ${icms.toDecimalString()} + PIS ${pis.toDecimalString()} + COFINS ${cofins.toDecimalString()} + IPI ${ipi.toDecimalString()} ${plural} (BR-104; ICMS-ST nunca)`)
-      return { creditos: montarCreditos([['ICMS', icms, regra], ['PIS', pis, regra], ['COFINS', cofins, regra], ['IPI', ipi, regra]]), override: true }
+      memoria.push(`override humano: credita ICMS ${icms.toDecimalString()} + PIS ${pisO.toDecimalString()} + COFINS ${cofinsO.toDecimalString()} + IPI ${ipi.toDecimalString()} ${plural} (BR-104; ICMS-ST nunca)`)
+      return { creditos: montarCreditos([['ICMS', icms, regra], ['PIS', pisO, regra], ['COFINS', cofinsO, regra], ['IPI', ipi, regra]]), override: true }
     }
     // S3 §14.2: no eixo servico o override força ICMS+PIS+COFINS — é assim que o humano vence a negativa
     // da matriz do prestador; o IPI segue exclusivo do industrial (RIPI art. 226) e ICMS-ST nunca credita.
     memoria.push(eixo === 'servico'
-      ? `override humano: credita ICMS ${icms.toDecimalString()} + PIS ${pis.toDecimalString()} + COFINS ${cofins.toDecimalString()} ${plural} (BR-104; IPI só no industrial e ICMS-ST nunca — §14.2)`
-      : `override humano: credita ICMS ${icms.toDecimalString()} + PIS ${pis.toDecimalString()} + COFINS ${cofins.toDecimalString()} ${plural} (BR-104; IPI/ST nunca no comércio)`)
-    return { creditos: montarCreditos([['ICMS', icms, regra], ['PIS', pis, regra], ['COFINS', cofins, regra]]), override: true }
+      ? `override humano: credita ICMS ${icms.toDecimalString()} + PIS ${pisO.toDecimalString()} + COFINS ${cofinsO.toDecimalString()} ${plural} (BR-104; IPI só no industrial e ICMS-ST nunca — §14.2)`
+      : `override humano: credita ICMS ${icms.toDecimalString()} + PIS ${pisO.toDecimalString()} + COFINS ${cofinsO.toDecimalString()} ${plural} (BR-104; IPI/ST nunca no comércio)`)
+    return { creditos: montarCreditos([['ICMS', icms, regra], ['PIS', pisO, regra], ['COFINS', cofinsO, regra]]), override: true }
   }
 
   if (vendedor.regime === 'SIMPLES') {
@@ -325,6 +379,18 @@ function creditosSistemaVelho(
     memoria.push('PIS/COFINS 0 — §22/DP-S3: receita cumulativa (art. 10 da Lei 10.833) não credita')
   } else if (c.regimeItem === 'monofasico') {
     memoria.push('PIS/COFINS 0 — item monofásico (§4.1)')
+  } else if (vendedor.aliquotasCreditoPisCofins) {
+    // 6g: crédito PELA BASE LEGAL (alíquota × valor sem o ICMS e o ST), qualquer que seja o fornecedor. Os
+    // destacados não decidem o crédito — seguem valendo só para o que sai do preço do fornecedor em 2027 (§4.4).
+    if (!v.pisCofinsVigente) {
+      memoria.push('PIS/COFINS extintos no ano → crédito 0 (§5.3)')
+    } else if (compraSemPisCofins(c)) {
+      memoria.push('PIS/COFINS 0 — o fornecedor informou PIS e COFINS zero: compra não sujeita ao pagamento, sem crédito (Lei 10.833 art. 3º §2º II)')
+    } else {
+      const regra = 'REAL (não cumulativo) credita PIS/COFINS sobre o valor da aquisição sem o ICMS e o ST (Lei 14.592/2023; ADI SRF 15/2007)'
+      const [pisB, cofinsB] = creditoPisCofinsPelaBase(c, eixo, vendedor.aliquotasCreditoPisCofins, memoria)
+      entradas.push(['PIS', pisB, regra], ['COFINS', cofinsB, regra])
+    }
   } else {
     const regra = `§4.1 REAL (não cumulativo) credita PIS/COFINS ${plural}`
     if (pis.gt(Money.zero()) || cofins.gt(Money.zero())) {
@@ -362,7 +428,9 @@ function creditosHoje(c: Componente, vendedor: ContextoVendedor, eixo: Natureza,
   const ipi = ou0(c.tributos.ipi)
   const icmsSt = ou0(c.tributos.icmsSt)
   if (c.fornecedorRegime !== 'REGULAR') {
-    memoria.push('fornecedor Simples: credita só o que estiver destacado — ICMS informado = permitido pela LC 123 art. 23 (§4.1)')
+    memoria.push(vendedor.aliquotasCreditoPisCofins
+      ? 'fornecedor Simples: ICMS só o informado (LC 123 art. 23); PIS/COFINS pela base, como de qualquer fornecedor (ADI SRF 15/2007)'
+      : 'fornecedor Simples: credita só o que estiver destacado — ICMS informado = permitido pela LC 123 art. 23 (§4.1)')
   }
   // S2 §13.2: no industrial o IPI de INSUMO deixa de ser custo (o núcleo o credita — RIPI art. 226); o
   // override humano true também o credita (AC-205), então nesses casos NÃO anunciar "fica no custo".
@@ -382,7 +450,7 @@ function creditosHoje(c: Componente, vendedor: ContextoVendedor, eixo: Natureza,
   }
   return creditosSistemaVelho(
     c, vendedor, eixo,
-    { icms: ou0(c.tributos.icms), pis: ou0(c.tributos.pis), cofins: ou0(c.tributos.cofins), ipi },
+    { icms: ou0(c.tributos.icms), pis: ou0(c.tributos.pis), cofins: ou0(c.tributos.cofins), ipi, pisCofinsVigente: true },
     memoria, 'destacado',
   )
 }
@@ -480,7 +548,7 @@ function creditosVelhosRemanescentes(
   memoria.push(
     `créditos velhos remanescentes no ano (A1/§4.5): ICMS ${icmsDestacado.toDecimalString()} × fração vigente ${rateStr(fracaoFica)} = ${icms.toDecimalString()}; PIS/COFINS ${p.pisCofinsIpiSaem ? 'extintos no ano → 0.00' : `vigentes = ${pis.toDecimalString()} + ${cofins.toDecimalString()}`}${industrial ? `; IPI ${p.pisCofinsIpiSaem ? 'zerado no ano (corte seco, LC 214) → 0.00' : `vigente = ${ipiDestacado.toDecimalString()}`}` : ''} — matriz §4.1 sobre o remanescente`,
   )
-  return creditosSistemaVelho(c, vendedor, eixo, { icms, pis, cofins, ipi }, memoria, 'remanescente')
+  return creditosSistemaVelho(c, vendedor, eixo, { icms, pis, cofins, ipi, pisCofinsVigente: !p.pisCofinsIpiSaem }, memoria, 'remanescente')
 }
 
 /** Elegibilidade do VENDEDOR ao crédito de IBS/CBS na compra (§4.2): 1 ou 0; override humano vence (BR-104). */
@@ -553,12 +621,16 @@ function linhaComIbsCbs(
     const pisCofinsIpi = p.pisCofinsIpiSaem ? sumMoney([pis, cofins, ipi]) : Money.zero()
     const icmsMaisSt = sumMoney([icms, icmsSt])
     const icmsQueSai = icmsMaisSt.applyRate(p.fracaoIcmsQueSai) // 1 arredondamento (fração do ano)
-    tributosQueSaem = pisCofinsIpi.add(icmsQueSai)
+    // 6g: o ISS do serviço tomado sai na régua do ADCT 129 (fracaoIssQueSai; ausente = 0) — UMA divisão
+    const iss = ou0(c.tributos.iss)
+    const issQueSai = iss.applyRate(p.fracaoIssQueSai ?? Rate.fromScaled(BigInt(0)))
+    tributosQueSaem = pisCofinsIpi.add(icmsQueSai).add(issQueSai)
     // o complemento EXATO do que saiu (subtração de valores, sem novo arredondamento): o mesmo ICMS que gera
-    // o crédito velho remanescente (A1) é o que fica fora da base do IBS/CBS
-    velhosQueFicam = icmsMaisSt.sub(icmsQueSai).add(p.pisCofinsIpiSaem ? Money.zero() : sumMoney([pis, cofins, ipi]))
+    // o crédito velho remanescente (A1) é o que fica fora da base do IBS/CBS; idem o ISS que ainda fica
+    velhosQueFicam = icmsMaisSt.sub(icmsQueSai).add(iss.sub(issQueSai))
+      .add(p.pisCofinsIpiSaem ? Money.zero() : sumMoney([pis, cofins, ipi]))
     memoria.push(
-      `tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS ${pis.toDecimalString()} + COFINS ${cofins.toDecimalString()} + IPI ${ipi.toDecimalString()} ${p.pisCofinsIpiSaem ? `saem (extintos no ano) = ${pisCofinsIpi.toDecimalString()}` : 'NÃO saem (vigentes no ano) = 0.00'}; (ICMS ${icms.toDecimalString()} + ICMS-ST ${icmsSt.toDecimalString()}) × fração que sai ${rateStr(p.fracaoIcmsQueSai)} (ADCT 128) = ${icmsQueSai.toDecimalString()}; total ${tributosQueSaem.toDecimalString()}`,
+      `tributos que saem da base no ano (§4.3/§4.4/§5.3): PIS ${pis.toDecimalString()} + COFINS ${cofins.toDecimalString()} + IPI ${ipi.toDecimalString()} ${p.pisCofinsIpiSaem ? `saem (extintos no ano) = ${pisCofinsIpi.toDecimalString()}` : 'NÃO saem (vigentes no ano) = 0.00'}; (ICMS ${icms.toDecimalString()} + ICMS-ST ${icmsSt.toDecimalString()}) × fração que sai ${rateStr(p.fracaoIcmsQueSai)} (ADCT 128) = ${icmsQueSai.toDecimalString()}${iss.gt(Money.zero()) ? `; ISS ${iss.toDecimalString()} × fração que sai ${rateStr(p.fracaoIssQueSai ?? Rate.fromScaled(BigInt(0)))} (ADCT 129) = ${issQueSai.toDecimalString()}` : ''}; total ${tributosQueSaem.toDecimalString()}`,
     )
   } else {
     memoria.push('fornecedor SIMPLES por fora: sem tributos por dentro a retirar → base econômica = valor bruto (§4.4)')
@@ -639,6 +711,9 @@ function validarParametrosReforma(p: ParametrosReformaCusto): void {
   }
   if (!ehFracao(p.fracaoIcmsQueSai)) {
     throw new CustoLiquidoInvalido('FRACAO_INVALIDA', `fracaoIcmsQueSai ${rateStr(p.fracaoIcmsQueSai)} fora de 0..1`)
+  }
+  if (p.fracaoIssQueSai && !ehFracao(p.fracaoIssQueSai)) {
+    throw new CustoLiquidoInvalido('FRACAO_INVALIDA', `fracaoIssQueSai ${rateStr(p.fracaoIssQueSai)} fora de 0..1`)
   }
 }
 

@@ -137,6 +137,12 @@ export interface CasoRow {
   /** §22 (DP-S3): enquadramento do PIS/COFINS no Lucro Real. Opcional pelo mesmo motivo do
    *  `enquadramento_misto`: coluna nova, linha lida de um banco sem a migration ainda tipa. */
   pis_cofins_regime?: PisCofinsRegime | null
+  /** 6g: o ISS informado nas linhas de custo entra no cálculo (ADCT 129 + LC 214 art. 12 §2º V). Chave do
+   *  caso LIGADA por padrão: ausente/NULL = true. Opcional pelo mesmo motivo do `pis_cofins_regime`. */
+  iss_da_compra?: boolean | null
+  /** 6g: tirar o ICMS-ST da compra da base do PIS/COFINS da venda (STJ Tema 1.125). DESLIGADA por padrão:
+   *  ausente/NULL = false. */
+  pis_cofins_sem_icms_st?: boolean | null
   /** S4 (§15.3): os ITENS DO ORÇAMENTO do caso, já ordenados por `ordem`. NÃO é uma coluna: é
    *  composto NA BORDA (carregarCaso/getCasoDetalhe) e viaja DENTRO da CasoRow porque a parcela é
    *  parte do caso — assim o input_hash e o row→motor recebem a repartição sem que o chamador
@@ -150,7 +156,8 @@ export interface CasoRow {
   updated_at: string
 }
 
-/** tributos_json esperado: {icms, icms_st, pis, cofins, ipi} strings decimais; chave AUSENTE ≠ zero. */
+/** tributos_json esperado: {icms, icms_st, pis, cofins, ipi, iss} strings decimais; chave AUSENTE ≠ zero.
+ *  `iss` (6g) é lido pelo motor; o formulário desta origem ainda não o grava. */
 export interface ComponenteRow {
   id: string
   caso_id: string

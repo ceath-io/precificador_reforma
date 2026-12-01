@@ -49,7 +49,7 @@ const RATE_UNIT = BigInt(10) ** RATE_SCALE // 1,0 em escala 10
 const RATE_ZERO = Rate.fromScaled(BigInt(0))
 
 /** Chaves de tributo destacado que acompanham o rateio do valor da linha — o crédito segue o custo (§15.4). */
-const CHAVES_DESTACADOS: ReadonlyArray<keyof TributosDestacados> = ['icms', 'icmsSt', 'pis', 'cofins', 'ipi']
+const CHAVES_DESTACADOS: ReadonlyArray<keyof TributosDestacados> = ['icms', 'icmsSt', 'pis', 'cofins', 'ipi', 'iss']
 
 export class MistaInvalida extends Error {
   constructor(public readonly code: string, msg: string) {

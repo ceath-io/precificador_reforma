@@ -40,6 +40,15 @@ export interface EspecTributo {
    * está POR FORA, não muda nada — só o que está dentro do preço pode sair dele.
    */
   excluiDaBase?: readonly string[]
+  /**
+   * 6g: um VALOR fixo (em R$, não uma fração do preço) que também sai da base: base = preço − excluídos − este
+   * valor. O preço continua exato (a parte fixa vai ao numerador) e quem tira este tributo da própria base
+   * recebe a diferença (IBS/CBS sem o PIS/COFINS, que ficou menor). Uso: o ICMS-ST da compra fora da base do
+   * PIS/COFINS (STJ, Tema 1.125).
+   */
+  excluiValorDaBase?: Money
+  /** Como o valor acima aparece no rótulo da base (ex.: "ICMS-ST da compra"). */
+  rotuloValorDaBase?: string
   /** O porquê da base reduzida, para a memória de cálculo (ex.: "STF, Tema 69"). */
   fundamentoBase?: string
 }
@@ -76,9 +85,10 @@ export interface ResultadoPreco {
   totalTributos: Money // soma dos tributos POR FORA (os INCLUDED já estão no preço)
   totalOperacao: Money // invoiceTotal = preço econômico + tributos por fora
   memoria: PassoMemoria[]
-  /** base do cálculo p/ a ótica do comprador (interno; denom e efetivas em escala 30, `efetivas` alinhada
-   *  a `tributos`). NÃO exibir. */
-  _calc: { custoCent: bigint; denom: bigint; efetivas: bigint[] }
+  /** base do cálculo p/ a ótica do comprador (interno; `num` = custo em centavos × 10³⁰ menos o que as
+   *  exclusões por VALOR tiram, de modo que preço exato = num ÷ denom; `efetivas` em escala 30, alinhada a
+   *  `tributos`). NÃO exibir. */
+  _calc: { num: bigint; denom: bigint; efetivas: bigint[]; constantes: bigint[] }
 }
 
 export class PrecoInvalido extends Error {
@@ -86,11 +96,6 @@ export class PrecoInvalido extends Error {
     super(`${code}: ${msg}`)
     this.name = 'PrecoInvalido'
   }
-}
-
-/** custo_centavos × fator(escala 10) ÷ denom(escala 10) → Money, com UM arredondamento. */
-function centavos(custoCent: bigint, fatorScaled: bigint, denomScaled: bigint): Money {
-  return Money.fromMinor(divRound(custoCent * fatorScaled, denomScaled))
 }
 
 function derivarEstrategia(tributos: EspecTributo[]): EstrategiaPreco {
@@ -111,6 +116,11 @@ export interface BasesEfetivas {
   foraDaBase: bigint[]
   /** de cada tributo, os ÍNDICES dos tributos que de fato saíram da sua base (presentes, INCLUDED, efetiva > 0) */
   excluidos: number[][]
+  /** de cada tributo, o VALOR fixo (centavos) que sai da sua base (`excluiValorDaBase`; 0 sem ele) */
+  valores: bigint[]
+  /** de cada tributo, a parte que NÃO acompanha o preço (centavos × 10³⁰): T = efetiva × P − constante ÷ 10³⁰.
+   *  0 em toda coluna sem exclusão por valor (aí o tributo é só proporcional, como antes da 6g). */
+  constantes: bigint[]
 }
 
 /**
@@ -157,7 +167,33 @@ export function resolverBases(tributos: EspecTributo[]): BasesEfetivas {
     return v
   }
 
-  return { efetivas: tributos.map((_, i) => efetiva(i)), foraDaBase, excluidos }
+  const prontas = tributos.map((_, i) => efetiva(i))
+
+  // 6g: exclusão por VALOR (`excluiValorDaBase`, ex.: o ICMS-ST da compra, STJ Tema 1.125). Com ela o tributo
+  // deixa de ser só proporcional ao preço: T_t = efetiva_t × P − K_t/10³⁰, em que K_t (centavos × 10³⁰) é a
+  // parte constante. Do próprio valor: alíquota × V. Do excluído j que também a tem: −alíquota × K_j (a base
+  // de t perde T_j, e T_j já é menor em K_j). Exato até 3 níveis; mais fundo → erro alto.
+  const valores = tributos.map((t) => t.excluiValorDaBase?.minor ?? BigInt(0))
+  tributos.forEach((t, i) => {
+    if (valores[i] < BigInt(0)) throw new PrecoInvalido('INVALID_TAX_BASE', `valor excluído da base de ${t.codigo} negativo`)
+  })
+  const constantes: Array<bigint | undefined> = tributos.map(() => undefined)
+  const constante = (i: number): bigint => {
+    const pronta = constantes[i]
+    if (pronta !== undefined) return pronta
+    const a = tributos[i].aliquota.scaled
+    let k = a * valores[i] * RATE_UNIT * RATE_UNIT // escala 30
+    for (const j of excluidos[i]) {
+      const produto = a * constante(j) // escala 40
+      if (produto % RATE_UNIT !== BigInt(0)) {
+        throw new PrecoInvalido('INVALID_TAX_BASE', `base de ${tributos[i].codigo} encadeada fundo demais para a conta exata`)
+      }
+      k -= produto / RATE_UNIT
+    }
+    constantes[i] = k
+    return k
+  }
+  return { efetivas: prontas, foraDaBase, excluidos, valores, constantes: tributos.map((_, i) => constante(i)) }
 }
 
 /**
@@ -165,10 +201,19 @@ export function resolverBases(tributos: EspecTributo[]): BasesEfetivas {
  * como a nota fiscal faz, e como a pessoa confere ("1.547,87 − ICMS 278,62 = 1.269,25"). O VALOR do tributo
  * continua sendo a divisão exata (G02), e por isso base × alíquota pode diferir dele em 1 centavo.
  */
-export function basesParaExibir(precoEconomico: Money, componentes: ComponenteTributo[], excluidos: number[][]): Money[] {
-  return componentes.map((_, i) =>
-    excluidos[i].length === 0 ? precoEconomico : precoEconomico.sub(sumMoney(excluidos[i].map((j) => componentes[j].valor))),
-  )
+export function basesParaExibir(
+  precoEconomico: Money,
+  componentes: ComponenteTributo[],
+  excluidos: number[][],
+  valores: bigint[] = [],
+): Money[] {
+  return componentes.map((_, i) => {
+    const valor = valores[i] ?? BigInt(0)
+    if (excluidos[i].length === 0 && valor === BigInt(0)) return precoEconomico
+    const base = precoEconomico.sub(sumMoney(excluidos[i].map((j) => componentes[j].valor))).sub(Money.fromMinor(valor))
+    // 6g: só a exclusão por valor leva a base abaixo de zero (preço fixado abaixo do ST): mostra 0, como o tributo
+    return valor > BigInt(0) && base.lt(Money.zero()) ? Money.zero() : base
+  })
 }
 
 /**
@@ -180,7 +225,7 @@ export function formarPreco(entrada: EntradaPreco): ResultadoPreco {
   const { custo, comissaoRate, taxaFinanceiraRate, rateioFixasRate, margemAlvoRate, tributos } = entrada
   if (custo.minor <= BigInt(0)) throw new PrecoInvalido('INVALID_COST', 'custo deve ser > 0')
 
-  const { efetivas, excluidos } = resolverBases(tributos)
+  const { efetivas, excluidos, valores, constantes } = resolverBases(tributos)
   const somaIncluded = tributos.reduce(
     (acc, t, i) => (t.modo === 'INCLUDED' ? acc + efetivas[i] : acc),
     BigInt(0),
@@ -192,27 +237,48 @@ export function formarPreco(entrada: EntradaPreco): ResultadoPreco {
     throw new PrecoInvalido('INVALID_MARGIN_DENOMINATOR', 'percentuais + margem + tributos incluídos ≥ 100%')
   }
 
-  const custoCent = custo.minor
-  const precoEconomico = centavos(custoCent, UNIDADE_30, denom)
+  // 6g: exclusão por VALOR. Cada tributo vale efetiva × P − K/10³⁰ (K = `constantes`), então
+  // P × denom = custo − Σ_no-preço K: a parte constante entra no NUMERADOR. `num` em centavos × 10³⁰; preço exato
+  // = num ÷ denom. Sem exclusão por valor, K = 0, num = custo × 10³⁰ e toda conta abaixo é a mesma razão de
+  // antes (números idênticos aos da 6f).
+  const num = tributos.reduce(
+    (acc, t, i) => (t.modo === 'INCLUDED' ? acc - constantes[i] : acc),
+    custo.minor * UNIDADE_30,
+  )
+  if (num <= BigInt(0)) throw new PrecoInvalido('INVALID_COST', 'o valor tirado da base passa do custo')
+  const denomU = denom * UNIDADE_30
+  const precoEconomico = Money.fromMinor(divRound(num, denom))
 
   let porForaSum = BigInt(0)
+  let constanteForaSum = BigInt(0)
   const semBase: ComponenteTributo[] = tributos.map((t, i) => {
-    if (t.modo === 'OUTSIDE') porForaSum += efetivas[i]
+    if (t.modo === 'OUTSIDE') {
+      porForaSum += efetivas[i]
+      constanteForaSum += constantes[i]
+    }
+    const valor = divRound(efetivas[i] * num - constantes[i] * denom, denomU) // efetiva × P − K, UMA divisão
+    // só com exclusão por valor (K ≠ 0): sem ela a conta é a da 6f, inclusive para alíquota negativa. Pelo
+    // custo isto não acontece (o custo da linha ST já contém o ST, e o preço passa do custo); fica de guarda.
+    if (valor < BigInt(0) && constantes[i] !== BigInt(0)) {
+      throw new PrecoInvalido('INVALID_TAX_BASE', `base de ${t.codigo} negativa: o valor tirado da base passa do preço`)
+    }
     return {
       codigo: t.codigo,
       base: precoEconomico, // tributo incide sobre o preço econômico — a base reduzida entra logo abaixo
       aliquota: t.aliquota,
-      valor: centavos(custoCent, efetivas[i], denom), // = preço econômico × alíquota efetiva, exato
+      valor: Money.fromMinor(valor),
       modo: t.modo,
       recuperabilidade: t.recuperabilidade,
       ruleVersion: t.ruleVersion,
     }
   })
-  const bases = basesParaExibir(precoEconomico, semBase, excluidos)
+  const bases = basesParaExibir(precoEconomico, semBase, excluidos, valores)
   const componentes = semBase.map((c, i) => ({ ...c, base: bases[i] }))
 
-  const totalTributos = centavos(custoCent, porForaSum, denom)
-  const totalOperacao = centavos(custoCent, UNIDADE_30 + porForaSum, denom)
+  const totalTributos = Money.fromMinor(divRound(num * porForaSum - constanteForaSum * denom, denomU))
+  const totalOperacao = Money.fromMinor(
+    divRound(num * (UNIDADE_30 + porForaSum) - constanteForaSum * denom, denomU),
+  )
 
   const memoria: PassoMemoria[] = [
     { rotulo: 'Custo econômico', valor: custo.toDecimalString() },
@@ -228,7 +294,7 @@ export function formarPreco(entrada: EntradaPreco): ResultadoPreco {
     totalTributos,
     totalOperacao,
     memoria,
-    _calc: { custoCent, denom, efetivas },
+    _calc: { num, denom, efetivas, constantes },
   }
 }
 
@@ -239,10 +305,12 @@ export function passosDoTributo(t: EspecTributo, c: ComponenteTributo, codigosEx
     rotulo: `Tributo ${c.codigo} (${c.modo === 'OUTSIDE' ? 'por fora' : 'no preço'})`,
     valor: c.valor.toDecimalString(),
   }
-  if (codigosExcluidos.length === 0) return [passo]
-  const excluidos = [...new Set(codigosExcluidos)].join(' − ')
+  const temValor = (t.excluiValorDaBase?.minor ?? BigInt(0)) > BigInt(0)
+  if (codigosExcluidos.length === 0 && !temValor) return [passo]
+  const partes = [...new Set(codigosExcluidos)]
+  if (temValor) partes.push(t.rotuloValorDaBase ?? 'valor excluído')
   const fundamento = t.fundamentoBase ? ` — ${t.fundamentoBase}` : ''
-  return [{ rotulo: `Base de ${c.codigo} (preço econômico − ${excluidos}${fundamento})`, valor: c.base.toDecimalString() }, passo]
+  return [{ rotulo: `Base de ${c.codigo} (preço econômico − ${partes.join(' − ')}${fundamento})`, valor: c.base.toDecimalString() }, passo]
 }
 
 export interface ResultadoComprador {
@@ -261,26 +329,36 @@ export function custoComprador(
   resultado: ResultadoPreco,
   elegibilidade: Record<string, Rate> = {},
 ): ResultadoComprador {
-  const { custoCent, denom, efetivas } = resultado._calc
+  const { num, denom, efetivas, constantes } = resultado._calc
   let porForaSum = BigInt(0) // escala 30 (alíquotas EFETIVAS — base reduzida já aplicada)
   let recFatorHi = BigInt(0) // Σ frac×efetiva, escala 40
+  let constanteForaHi = BigInt(0) // Σ K dos por fora, centavos × 10⁴⁰ (6g; 0 sem exclusão por valor)
+  let recConstanteHi = BigInt(0) // Σ frac×K, centavos × 10⁴⁰
   resultado.tributos.forEach((c, i) => {
     if (c.modo !== 'OUTSIDE') return
     porForaSum += efetivas[i]
+    constanteForaHi += constantes[i] * RATE_UNIT
     if (c.recuperabilidade === 'NAO_RECUPERAVEL') return // natureza não recuperável → nunca credita
     const frac = elegibilidade[c.codigo]
     if (!frac) return
     if (frac.scaled < BigInt(0)) throw new PrecoInvalido('INVALID_CREDIT_FRACTION', `fração creditável negativa em ${c.codigo}`)
     if (frac.scaled > RATE_UNIT) throw new PrecoInvalido('CREDIT_EXCEEDS_ELIGIBLE_AMOUNT', `fração > 100% em ${c.codigo}`)
     recFatorHi += frac.scaled * efetivas[i]
+    recConstanteHi += frac.scaled * constantes[i]
   })
-  const denomHi = denom * RATE_UNIT // escala 40 (denom × RATE_UNIT) p/ casar com os fatores escala-40
+  // preço exato = num ÷ denom; tributo = efetiva × P − K. Cada valor abaixo é UMA divisão de
+  // (fator × num − constante × denom) por denom × 10⁴⁰ — sem exclusão por valor, a mesma razão de antes.
+  const divisor = denom * RATE_UNIT * UNIDADE_30
   const porForaHi = porForaSum * RATE_UNIT
-  const recuperavel = Money.fromMinor(divRound(custoCent * recFatorHi, denomHi))
-  const naoRecuperavel = Money.fromMinor(divRound(custoCent * (porForaHi - recFatorHi), denomHi))
+  const recuperavel = Money.fromMinor(divRound(num * recFatorHi - recConstanteHi * denom, divisor))
+  const naoRecuperavel = Money.fromMinor(
+    divRound(num * (porForaHi - recFatorHi) - (constanteForaHi - recConstanteHi) * denom, divisor),
+  )
   // custo líquido = total − recuperável (fator escala-40 exato, sem subtrair valores já arredondados)
   const custoLiqFator = (UNIDADE_30 + porForaSum) * RATE_UNIT - recFatorHi
-  const custoLiquidoAquisicao = Money.fromMinor(divRound(custoCent * custoLiqFator, denomHi))
+  const custoLiquidoAquisicao = Money.fromMinor(
+    divRound(num * custoLiqFator - (constanteForaHi - recConstanteHi) * denom, divisor),
+  )
   return { tributoRecuperavel: recuperavel, tributoNaoRecuperavel: naoRecuperavel, custoLiquidoAquisicao }
 }
 

@@ -1250,6 +1250,40 @@ describe('§22.7 — o crédito do adquirente não é a alíquota do vendedor', 
   })
 })
 
+describe('6g — o crédito do PRÓPRIO vendedor do Real na compra e as duas chaves do caso', () => {
+  const pisCofinsSeparados = {
+    pis: Rate.fromFractionString(TABELA_REAL_CANONICA.parametros.pisAliquota).scaled,
+    cofins: Rate.fromFractionString(TABELA_REAL_CANONICA.parametros.cofinsAliquota).scaled,
+  }
+
+  it('Real não cumulativo (e NULL, que calcula como não cumulativo): PIS e COFINS separados do REAL-LEI-9430', async () => {
+    for (const regime of ['nao_cumulativo', null] as const) {
+      const prov = await provDoCaso(casoReal({ pis_cofins_regime: regime }))
+      expect({ pis: prov.pisCofinsCreditoVendedor!.pis.scaled, cofins: prov.pisCofinsCreditoVendedor!.cofins.scaled })
+        .toEqual(pisCofinsSeparados)
+    }
+  })
+
+  it('Real cumulativo, Presumido e Simples: nada injetado (não creditam PIS/COFINS na compra)', async () => {
+    expect((await provDoCaso(casoReal({ pis_cofins_regime: 'cumulativo' }))).pisCofinsCreditoVendedor).toBeUndefined()
+    expect((await provDoCaso(CASO_PRESUMIDO, PRECO_TRIBUTOS_CODE_COMERCIO_PRESUMIDO)).pisCofinsCreditoVendedor).toBeUndefined()
+    const row: CasoRow = { ...CASO_SIMPLES }
+    const db = await catalogo(PRECO_TRIBUTOS_CODE_COMERCIO_SIMPLES, { cumulativo: true })
+    const deps = criarDepsPrecificacao(db, async () => ({ ibs: r('0.177'), cbs: r('0.088'), total: r('0.265') }))
+    expect((await deps.carregarProvedores(mapearCasoParaMotor(row), row)).pisCofinsCreditoVendedor).toBeUndefined()
+  })
+
+  it('as chaves chegam ao motor com o padrão aplicado UMA vez: ISS ligado salvo false; ICMS-ST só com true', () => {
+    const chaves = (extra: Partial<CasoRow>) => {
+      const c = mapearCasoParaMotor(casoReal(extra))
+      return [c.issDaCompra, c.pisCofinsSemIcmsSt]
+    }
+    expect(chaves({})).toEqual([true, false])
+    expect(chaves({ iss_da_compra: null, pis_cofins_sem_icms_st: null })).toEqual([true, false])
+    expect(chaves({ iss_da_compra: false, pis_cofins_sem_icms_st: true })).toEqual([false, true])
+  })
+})
+
 describe('§22.8 — os TRÊS estados chegam inteiros ao motor', () => {
   it('AC-912/913: NULL → undefined (não `false`); nao_cumulativo → false; cumulativo → true', () => {
     const marca = (v: CasoRow['pis_cofins_regime']) =>
