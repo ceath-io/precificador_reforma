@@ -15,28 +15,37 @@
 // Lentes derivadas (nos três objetivos): tributos NO PREÇO (INCLUDED) × POR FORA (OUTSIDE); receita líquida =
 // preço econômico − Σ no preço; comissão/taxa/rateio = preço econômico × %; lucro = receita líquida − comercial
 // − custo líquido; margem s/ preço econômico (BR-105) e s/ total da nota (informativa, §6).
-// Total da nota nos objetivos por divisor = `totalOperacao` do engine (custo × (1 + Σ OUTSIDE) ÷ denom, UMA
-// divisão) — pode diferir em R$ 0,01 de "preço econômico + Σ por fora" quando há mais de um tributo OUTSIDE
-// arredondado separadamente (ex.: IBS + CBS em duas linhas); é o mesmo critério do Cenário B (135,38).
+// 6h (D-6h-4, CALC-7): total da nota = preço econômico + cada tributo por fora JÁ ARREDONDADO, como a NF-e, nos
+// TRÊS objetivos. Antes, nos objetivos por divisor, era o `totalOperacao` do engine (custo × (1 + Σ OUTSIDE) ÷
+// denom, uma divisão própria): com IBS e CBS em duas linhas, a conta "preço + IBS + CBS" da tabela não fechava
+// por R$ 0,01 e o mesmo preço dava totais diferentes conforme o objetivo. O engine segue com o critério dele (o
+// Cenário B, 135,38, é dele); esta camada usa a soma.
 //
 // Comprador (§5.5; BR-102: o regime do comprador NÃO muda o preço do vendedor, só o crédito):
 //   • B2C → crédito 0 (AC-107); cliente no SIMPLES → crédito 0 (compra dentro do DAS, não credita).
 //   • HOJE, cliente REGULAR: vendedor PRESUMIDO/REAL → ICMS destacado no preço; vendedor SIMPLES → preço ×
 //     parcela de ICMS da faixa (LC 123 art. 23 — o comprador credita só o ICMS embutido no DAS; parcela já
 //     SEGREGADA: 0 quando a receita é ST).
-//   • `creditaPisCofins` (A4/DP-8): crédito do ADQUIRENTE no Lucro Real = (preço econômico − ICMS destacado) ×
-//     `pisCofinsCompradorRate` (6f: Lei 14.592/2023 tira o ICMS destacado da base do crédito;
-//     Lei 10.833 art. 3º §1º — independe do regime do VENDEDOR; ADI RFB 15/2007;
+//   • `creditaPisCofins` (A4/DP-8): crédito do ADQUIRENTE no Lucro Real = (preço econômico − ICMS destacado +
+//     IPI por fora que ele não recupera) × `pisCofinsCompradorRate` (6f: Lei 14.592/2023 tira o ICMS destacado
+//     da base do crédito; 6h/CALC-8: o IPI não recuperado integra o custo de aquisição, e só o ICMS sai da base —
+//     a mesma regra do crédito do vendedor; o ICMS-ST nunca entra, STJ Tema 1.231; Lei 10.833 art. 3º §1º —
+//     independe do regime do VENDEDOR; ADI RFB 15/2007;
 //     fonte única REAL-LEI-9430, injetada) — NÃO o PISCOFINS embutido do vendedor. Só enquanto a coluna
 //     ainda tem PIS/COFINS vigente (hoje e 2026); de 2027 em diante = 0.
 //   • IPI por fora do industrial (§13.3 S2, HOJE/2026 — recuperabilidade CONDICIONAL): NÃO creditado em
 //     NENHUM ramo na v1 (dependeria de o comprador ser industrial — S4); memória registra a limitação.
+//   • 6h (D-6h-1): ICMS-ST retido pelo fabricante SUBSTITUTO (por fora, NAO_RECUPERAVEL) nunca credita, e o
+//     comprador substituído também não credita o ICMS próprio destacado — a saída dele não terá ICMS (a
+//     tributação da cadeia se encerrou com o ST). Vale hoje e na transição; o mesmo para o art. 23 do Simples.
 //   • REFORMA, cliente REGULAR: crédito do ICMS INCLUDED remanescente na transição (A2 — pleno 2026–2028,
 //     reduzido 2029–2032 pelo catálogo; inclui o ICMS-sublimite do Simples) + crédito CHEIO do IBS/CBS por
 //     fora (só os RECUPERAVEL — BR-002: NAO_RECUPERAVEL nunca credita; CONDICIONAL não na v1); e, EM
 //     PARALELO (nunca em else — o IS por fora não pode apagá-lo), vendedor Simples POR DENTRO → preço ×
 //     IBS/CBS do ano × fração embutida (LC 214 art. 41; tabelas do CGSN pendentes → a fração é ENTRADA,
-//     nunca hard-code).
+//     nunca hard-code). 6h (CALC-1): vendedor do Simples (por dentro ou por fora) → também o ICMS do DAS
+//     (LC 123 art. 23) enquanto o ICMS existir = preço × parcela de ICMS (segregada) × fração vigente do ICMS
+//     no ano (ADCT 128: inteira até 2028, 0,9..0,6 de 2029 a 2032, nada em 2033) — 2026 volta a ≡ HOJE.
 //   custo líquido do comprador = total da nota − crédito.
 // `custoComprador` do preco-engine NÃO serve aqui: só credita OUTSIDE (o §5.5 credita ICMS INCLUDED hoje) e
 // `ColunaPreco` não carrega o `_calc` interno do engine.
@@ -119,12 +128,16 @@ function precoPeloDivisor(e: EntradaPrecificarOperacao, objetivo: Exclude<Objeti
     )
     res = formarPreco({ custo: custoLiquido.add(lucroAlvo), ...comum, margemAlvoRate: Rate.fromScaled(BigInt(0)) })
   }
+  // 6h (D-6h-4, CALC-7): o total da nota é o preço mais os tributos por fora JÁ arredondados (como a NF-e), e
+  // não a divisão própria do engine — a linha "Total da operação" da memória passa a mostrar a mesma soma
+  const totalNota = res.precoEconomico.add(sumMoney(res.tributos.filter((c) => c.modo === 'OUTSIDE').map((c) => c.valor)))
+  const memoriaEngine = res.memoria.map((p) => (p.rotulo === 'Total da operação' ? { ...p, valor: totalNota.toDecimalString() } : p))
   return {
     estrategia: res.estrategia,
     precoEconomico: res.precoEconomico,
     componentes: res.tributos,
-    totalNota: res.totalOperacao,
-    memoria: [...memoria, ...res.memoria],
+    totalNota,
+    memoria: [...memoria, ...memoriaEngine],
   }
 }
 
@@ -136,7 +149,7 @@ function precoFixado(e: EntradaPrecificarOperacao): BaseFormacao {
   if (!precoHoje) throw new PrecificacaoOperacaoInvalida('OBJETIVO_SEM_PARAMETRO', 'keep_price exige precoHoje')
   if (precoHoje.minor <= BigInt(0)) throw new PrecificacaoOperacaoInvalida('PRECO_INVALIDO', 'keep_price exige precoHoje > 0')
   const precoEconomico = precoHoje
-  const { efetivas, excluidos, valores, constantes } = resolverBases(tributos) // PrecoInvalido propaga
+  const { efetivas, excluidos, valores, constantes, somados } = resolverBases(tributos) // PrecoInvalido propaga
   const semBase: ComponenteTributo[] = tributos.map((t, i) => {
     // efetiva × P − K (6g: K ≠ 0 só com exclusão por valor, ex. ICMS-ST fora do PIS/COFINS), UMA divisão. Com o
     // preço FIXADO pela pessoa abaixo do valor excluído (venda com prejuízo, ex.: preço menor que o ST da compra), a
@@ -153,7 +166,7 @@ function precoFixado(e: EntradaPrecificarOperacao): BaseFormacao {
       ruleVersion: t.ruleVersion,
     }
   })
-  const bases = basesParaExibir(precoEconomico, semBase, excluidos, valores)
+  const bases = basesParaExibir(precoEconomico, semBase, excluidos, valores, somados)
   const componentes = semBase.map((c, i) => ({ ...c, base: bases[i] }))
   const porFora = sumMoney(componentes.filter((c) => c.modo === 'OUTSIDE').map((c) => c.valor))
   const totalNota = precoEconomico.add(porFora)
@@ -161,7 +174,9 @@ function precoFixado(e: EntradaPrecificarOperacao): BaseFormacao {
     { rotulo: 'Objetivo', valor: 'keep_price (preço econômico fixado; tributos por fora somam em cima)' },
     { rotulo: 'Custo econômico', valor: custoLiquido.toDecimalString() },
     { rotulo: 'Preço econômico (fixado)', valor: precoEconomico.toDecimalString() },
-    ...componentes.flatMap((c, i) => passosDoTributo(tributos[i], c, excluidos[i].map((j) => tributos[j].codigo))),
+    ...componentes.flatMap((c, i) => passosDoTributo(
+      tributos[i], c, excluidos[i].map((j) => tributos[j].codigo), somados[i].map((j) => tributos[j].codigo),
+    )),
     { rotulo: 'Total da operação', valor: totalNota.toDecimalString() },
   ]
   return { estrategia: derivarEstrategia(tributos), precoEconomico, componentes, totalNota, memoria }
@@ -247,6 +262,13 @@ export interface ContextoComprador {
   /** Gate do crédito acima no lado REFORMA: PIS/COFINS ainda vigente no ano da coluna (true só em 2026).
    *  Ausente → deriva da presença do componente PISCOFINS INCLUDED na coluna. Ignorado no lado hoje. */
   pisCofinsVigenteAno?: boolean
+  /** 6h (CALC-1): lado REFORMA — fração do ICMS que ainda existe no ano (ADCT 128: 1 até 2028, 0,9..0,6 de 2029
+   *  a 2032, 0 em 2033). Governa o crédito do ICMS do DAS (LC 123 art. 23) do comprador de vendedor do Simples.
+   *  Ausente = 1 (2026 e chamador antigo). Ignorado no lado hoje (sempre inteiro). */
+  fracaoIcmsVigenteAno?: Rate
+  /** 6h (D-6h-1): a venda é do fabricante SUBSTITUTO (regime da venda `st` na fabricação) — o comprador é o
+   *  substituído e não credita ICMS (nem o próprio destacado, nem o ST, nem o do DAS). Ausente = venda comum. */
+  saidaSubstituta?: boolean
 }
 
 /** Soma dos valores dos componentes com o código pedido (0 se ausente — ex.: ICMS de saída zerado por ST). */
@@ -284,15 +306,57 @@ function creditoPisCofinsAdquirente(coluna: ColunaPreco, ctx: ContextoComprador,
   // 6f: o ICMS destacado não entra na base do crédito (Lei 10.833 art. 3º §2º III e Lei 10.637 art. 3º
   // §2º III, na redação da Lei 14.592/2023 — o espelho, na entrada, do STF Tema 69 na saída). Vendedor do
   // Simples não destaca ICMS (componente ausente = 0), e a base segue o preço econômico.
+  // 6h (CALC-8): o IPI por fora que o comprador NÃO recupera (a v1 não modela o comprador industrial) é custo de
+  // aquisição e fica na base — a lei só tira o ICMS; é a mesma regra do crédito do vendedor (custo-liquido.ts).
+  // O ICMS-ST retido pelo substituto não entra (STJ, Tema 1.231).
   const icmsDestacado = valorDoComponente(coluna.tributosNoPreco, 'ICMS')
-  const base = coluna.precoEconomico.sub(icmsDestacado)
+  const ipiNaoRecuperado = sumMoney(coluna.tributosPorFora.filter((c) => c.codigo === 'IPI').map((c) => c.valor))
+  const base = coluna.precoEconomico.sub(icmsDestacado).add(ipiNaoRecuperado)
   const credito = base.applyRate(ctx.pisCofinsCompradorRate)
+  const comIpi = ipiNaoRecuperado.gt(Money.zero())
   memoria.push(
-    { rotulo: 'Regra', valor: 'crédito NÃO-CUMULATIVO do adquirente no Lucro Real = (preço econômico − ICMS destacado) × alíquota do adquirente (Lei 10.833 art. 3º §1º e §2º III, Lei 14.592/2023 — independe do regime do vendedor; ADI RFB 15/2007) [DP-8]' },
-    { rotulo: 'Base do crédito PIS/COFINS (preço econômico − ICMS destacado)', valor: base.toDecimalString() },
+    {
+      rotulo: 'Regra',
+      valor: comIpi
+        ? 'crédito NÃO-CUMULATIVO do adquirente no Lucro Real = (preço econômico − ICMS destacado + IPI não recuperado) × alíquota do adquirente (Lei 10.833 art. 3º §1º e §2º III, Lei 14.592/2023 — o IPI que ele não recupera é custo de aquisição; independe do regime do vendedor; ADI RFB 15/2007) [DP-8]'
+        : 'crédito NÃO-CUMULATIVO do adquirente no Lucro Real = (preço econômico − ICMS destacado) × alíquota do adquirente (Lei 10.833 art. 3º §1º e §2º III, Lei 14.592/2023 — independe do regime do vendedor; ADI RFB 15/2007) [DP-8]',
+    },
+    {
+      rotulo: comIpi
+        ? 'Base do crédito PIS/COFINS (preço econômico − ICMS destacado + IPI não recuperado)'
+        : 'Base do crédito PIS/COFINS (preço econômico − ICMS destacado)',
+      valor: base.toDecimalString(),
+    },
     { rotulo: 'Alíquota PIS/COFINS do adquirente (injetada)', valor: rateParaTexto(ctx.pisCofinsCompradorRate) },
     { rotulo: 'Crédito PIS/COFINS do adquirente', valor: credito.toDecimalString() },
   )
+  return credito
+}
+
+/** 6h (D-6h-1): memória de quem compra do fabricante substituto — ICMS nenhum a creditar. */
+function avisarSaidaSubstituta(coluna: ColunaPreco, memoria: PassoMemoria[]): void {
+  const st = valorDoComponente(coluna.tributosPorFora, 'ICMSST')
+  memoria.push({
+    rotulo: 'Regra',
+    valor: `venda do fabricante substituto: o comprador substituído não credita o ICMS próprio destacado nem o ICMS-ST retido${st.gt(Money.zero()) ? ` (${st.toDecimalString()}, custo dele)` : ''} — a saída dele não tem ICMS, a cadeia se encerrou no ST (LC 87 art. 6º; STJ Tema 1.231)`,
+  })
+}
+
+/** 6h (CALC-1): crédito do ICMS do DAS (LC 123 art. 23) do comprador regular de vendedor do Simples na REFORMA:
+ *  preço econômico × parcela de ICMS (JÁ segregada — 0 na revenda ST) × fração do ICMS vigente no ano, UMA divisão.
+ *  É a mesma régua do `dasPorFora` (ADCT 128): inteira até 2028, 0,9..0,6 de 2029 a 2032, nada em 2033. */
+function creditoIcmsDoDasNaReforma(coluna: ColunaPreco, ctx: ContextoComprador, memoria: PassoMemoria[]): Money {
+  const simples = exigirSimples(ctx)
+  const fracao = ctx.fracaoIcmsVigenteAno ?? Rate.fromScaled(RATE_UNIT)
+  const credito = Money.fromMinor(divRound(coluna.precoEconomico.minor * simples.parcelaIcms.scaled * fracao.scaled, RATE_UNIT * RATE_UNIT))
+  if (credito.gt(Money.zero())) {
+    memoria.push(
+      { rotulo: 'Regra', valor: 'vendedor Simples: comprador credita o ICMS do DAS enquanto o ICMS existir = preço econômico × parcela de ICMS da faixa × fração vigente do ICMS no ano (LC 123 art. 23; ADCT 128)' },
+      { rotulo: 'Parcela de ICMS da faixa', valor: rateParaTexto(simples.parcelaIcms) },
+      { rotulo: 'Fração vigente do ICMS no ano', valor: rateParaTexto(fracao) },
+      { rotulo: 'Crédito ICMS (DAS)', valor: credito.toDecimalString() },
+    )
+  }
   return credito
 }
 
@@ -317,7 +381,11 @@ function creditoDoComprador(coluna: ColunaPreco, cliente: Cliente, ctx: Contexto
 
   if (ctx.lado === 'hoje') {
     let credito: Money
-    if (ctx.vendedorRegime === 'SIMPLES') {
+    if (ctx.saidaSubstituta) {
+      // 6h (D-6h-1): comprador do fabricante substituto — nenhum ICMS a creditar (nem o do DAS, no Simples)
+      credito = Money.zero()
+      avisarSaidaSubstituta(coluna, memoria)
+    } else if (ctx.vendedorRegime === 'SIMPLES') {
       const simples = exigirSimples(ctx)
       credito = coluna.precoEconomico.applyRate(simples.parcelaIcms)
       memoria.push(
@@ -352,13 +420,19 @@ function creditoDoComprador(coluna: ColunaPreco, cliente: Cliente, ctx: Contexto
   let credito = Money.zero()
   // A2: o ICMS INCLUDED remanescente na transição (pleno 2026–2028 via catálogo; reduzido 2029–2032; e o
   // ICMS-sublimite do Simples) credita como hoje — componente ausente = 0
-  const icmsIncluded = valorDoComponente(coluna.tributosNoPreco, 'ICMS')
+  const icmsIncluded = ctx.saidaSubstituta ? Money.zero() : valorDoComponente(coluna.tributosNoPreco, 'ICMS')
+  if (ctx.saidaSubstituta) avisarSaidaSubstituta(coluna, memoria)
   if (icmsIncluded.gt(Money.zero())) {
     memoria.push(
       { rotulo: 'Regra', valor: 'cliente REGULAR credita o ICMS INCLUDED remanescente na transição — mesma regra de hoje (§5.5)' },
       { rotulo: 'Crédito ICMS', valor: icmsIncluded.toDecimalString() },
     )
     credito = credito.add(icmsIncluded)
+  }
+  // 6h (CALC-1): o ICMS do DAS do vendedor do Simples segue creditável enquanto o ICMS existir (LC 123 art. 23;
+  // ADCT 128) — sem isto o crédito caía a zero já em 2026 e quebrava 2026 ≡ HOJE no comprador
+  if (ctx.vendedorRegime === 'SIMPLES' && !ctx.saidaSubstituta) {
+    credito = credito.add(creditoIcmsDoDasNaReforma(coluna, ctx, memoria))
   }
   // As DUAS parcelas da reforma são INDEPENDENTES (não um if/else): a presença de QUALQUER linha por fora não
   // pode desligar o crédito embutido do Simples por dentro. Era o defeito: o IS (S2, por fora e NUNCA
@@ -393,8 +467,8 @@ function creditoDoComprador(coluna: ColunaPreco, cliente: Cliente, ctx: Contexto
     )
     credito = credito.add(coluna.precoEconomico.applyRate(aliqEmbutida).applyRate(ctx.creditoSimplesPorDentroFrac))
   }
-  // mesma condição do encadeamento anterior: só quando NENHUM dos dois ramos entrou e nada foi creditado
-  if (coluna.tributosPorFora.length === 0 && !aliqEmbutida && credito.eq(Money.zero()) && !cliente.creditaPisCofins) {
+  // mesma condição do encadeamento anterior: só quando NENHUM dos ramos entrou e nada foi creditado
+  if (coluna.tributosPorFora.length === 0 && !aliqEmbutida && credito.eq(Money.zero()) && !cliente.creditaPisCofins && !ctx.saidaSubstituta) {
     memoria.push({ rotulo: 'Regra', valor: 'sem tributo creditável nesta coluna → sem crédito' })
   }
   // A4: idem ao lado hoje — só enquanto PIS/COFINS vigente na coluna (2026); de 2027 em diante = 0

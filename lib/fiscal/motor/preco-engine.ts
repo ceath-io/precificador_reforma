@@ -51,6 +51,20 @@ export interface EspecTributo {
   rotuloValorDaBase?: string
   /** O porquê da base reduzida, para a memória de cálculo (ex.: "STF, Tema 69"). */
   fundamentoBase?: string
+  /**
+   * 6h (CALC-3): códigos dos tributos POR FORA cujo VALOR ENTRA na base deste: base = preço + Σ deles (− o que
+   * `excluiDaBase` tira). Uso: na venda a consumidor final o IPI integra a base do ICMS (CF art. 155 §2º XI; LC 87
+   * art. 13 §2º). Só tributo por fora, sem base reduzida própria, pode entrar — a alíquota efetiva fica
+   * alíquota × (1 + Σ efetivas deles), exata. Ausente = nada entra (como sempre foi).
+   */
+  somaNaBase?: readonly string[]
+  /**
+   * 6h: a alíquota EFETIVA sobre o preço econômico já resolvida, em escala 30 (10³⁰), para o tributo cuja conta
+   * é um produto de frações que não cabe na escala 10 sem arredondar. Uso: o ICMS-ST retido pelo substituto,
+   * ST = (P + IPI) × (1 + MVA) × alíquota interna − ICMS próprio, que é linear no preço. Com ela, `aliquota` é só
+   * a que se mostra (a interna do destino). Não combina com `excluiDaBase`/`somaNaBase`/`excluiValorDaBase`.
+   */
+  efetivaExata?: bigint
 }
 
 /** Componente tributário calculado (saída, valores exibíveis em Money). */
@@ -121,6 +135,8 @@ export interface BasesEfetivas {
   /** de cada tributo, a parte que NÃO acompanha o preço (centavos × 10³⁰): T = efetiva × P − constante ÷ 10³⁰.
    *  0 em toda coluna sem exclusão por valor (aí o tributo é só proporcional, como antes da 6g). */
   constantes: bigint[]
+  /** 6h: de cada tributo, os ÍNDICES dos tributos POR FORA que entraram na sua base (`somaNaBase`) — vazio sem ela */
+  somados: number[][]
 }
 
 /**
@@ -135,12 +151,21 @@ export function resolverBases(tributos: EspecTributo[]): BasesEfetivas {
   const efetivas: Array<bigint | undefined> = tributos.map(() => undefined)
   const foraDaBase: bigint[] = tributos.map(() => BigInt(0))
   const excluidos: number[][] = tributos.map(() => [])
+  const somados: number[][] = tributos.map(() => [])
   const visitando = new Set<number>()
 
   const efetiva = (i: number): bigint => {
     const pronta = efetivas[i]
     if (pronta !== undefined) return pronta
     const t = tributos[i]
+    if (t.efetivaExata !== undefined) {
+      // 6h: alíquota efetiva já resolvida em escala 30 (ICMS-ST do substituto) — sem base reduzida nem acrescida
+      if ((t.excluiDaBase?.length ?? 0) > 0 || (t.somaNaBase?.length ?? 0) > 0 || t.excluiValorDaBase) {
+        throw new PrecoInvalido('INVALID_TAX_BASE', `${t.codigo}: alíquota efetiva pronta não combina com base reduzida ou acrescida`)
+      }
+      efetivas[i] = t.efetivaExata
+      return t.efetivaExata
+    }
     if (visitando.has(i)) throw new PrecoInvalido('INVALID_TAX_BASE', `exclusão de base circular em ${t.codigo}`)
     visitando.add(i)
     let fora = BigInt(0)
@@ -156,7 +181,23 @@ export function resolverBases(tributos: EspecTributo[]): BasesEfetivas {
     if (fora > UNIDADE_30) {
       throw new PrecoInvalido('INVALID_TAX_BASE', `base de ${t.codigo} negativa: os tributos excluídos passam de 100%`)
     }
-    const numerador = t.aliquota.scaled * (UNIDADE_30 - fora) // escala 40
+    // 6h (CALC-3): o que ENTRA na base (IPI na base do ICMS da venda a consumidor final). Só tributo POR FORA e
+    // sem base própria alterada — assim a efetiva dele é a alíquota pura e a conta segue exata.
+    let dentro = BigInt(0)
+    for (const codigo of t.somaNaBase ?? []) {
+      for (const j of indicesPorCodigo.get(codigo) ?? []) {
+        const tj = tributos[j]
+        if (j === i || tj.modo !== 'OUTSIDE') continue
+        if ((tj.excluiDaBase?.length ?? 0) > 0 || (tj.somaNaBase?.length ?? 0) > 0 || tj.excluiValorDaBase || tj.efetivaExata !== undefined) {
+          throw new PrecoInvalido('INVALID_TAX_BASE', `base de ${t.codigo}: ${tj.codigo} só entra na base com a base cheia`)
+        }
+        const ej = efetiva(j)
+        if (ej === BigInt(0)) continue
+        dentro += ej
+        somados[i].push(j)
+      }
+    }
+    const numerador = t.aliquota.scaled * (UNIDADE_30 - fora + dentro) // escala 40
     if (numerador % RATE_UNIT !== BigInt(0)) {
       throw new PrecoInvalido('INVALID_TAX_BASE', `base de ${t.codigo} encadeada fundo demais para a conta exata`)
     }
@@ -193,7 +234,7 @@ export function resolverBases(tributos: EspecTributo[]): BasesEfetivas {
     constantes[i] = k
     return k
   }
-  return { efetivas: prontas, foraDaBase, excluidos, valores, constantes: tributos.map((_, i) => constante(i)) }
+  return { efetivas: prontas, foraDaBase, excluidos, valores, constantes: tributos.map((_, i) => constante(i)), somados }
 }
 
 /**
@@ -206,11 +247,15 @@ export function basesParaExibir(
   componentes: ComponenteTributo[],
   excluidos: number[][],
   valores: bigint[] = [],
+  somados: number[][] = [],
 ): Money[] {
   return componentes.map((_, i) => {
     const valor = valores[i] ?? BigInt(0)
-    if (excluidos[i].length === 0 && valor === BigInt(0)) return precoEconomico
-    const base = precoEconomico.sub(sumMoney(excluidos[i].map((j) => componentes[j].valor))).sub(Money.fromMinor(valor))
+    const acrescidos = somados[i] ?? []
+    if (excluidos[i].length === 0 && valor === BigInt(0) && acrescidos.length === 0) return precoEconomico
+    // 6h (CALC-3): o que entrou na base (IPI na base do ICMS a consumidor final) soma o valor já arredondado
+    const base = precoEconomico.add(sumMoney(acrescidos.map((j) => componentes[j].valor)))
+      .sub(sumMoney(excluidos[i].map((j) => componentes[j].valor))).sub(Money.fromMinor(valor))
     // 6g: só a exclusão por valor leva a base abaixo de zero (preço fixado abaixo do ST): mostra 0, como o tributo
     return valor > BigInt(0) && base.lt(Money.zero()) ? Money.zero() : base
   })
@@ -225,7 +270,7 @@ export function formarPreco(entrada: EntradaPreco): ResultadoPreco {
   const { custo, comissaoRate, taxaFinanceiraRate, rateioFixasRate, margemAlvoRate, tributos } = entrada
   if (custo.minor <= BigInt(0)) throw new PrecoInvalido('INVALID_COST', 'custo deve ser > 0')
 
-  const { efetivas, excluidos, valores, constantes } = resolverBases(tributos)
+  const { efetivas, excluidos, valores, constantes, somados } = resolverBases(tributos)
   const somaIncluded = tributos.reduce(
     (acc, t, i) => (t.modo === 'INCLUDED' ? acc + efetivas[i] : acc),
     BigInt(0),
@@ -272,7 +317,7 @@ export function formarPreco(entrada: EntradaPreco): ResultadoPreco {
       ruleVersion: t.ruleVersion,
     }
   })
-  const bases = basesParaExibir(precoEconomico, semBase, excluidos, valores)
+  const bases = basesParaExibir(precoEconomico, semBase, excluidos, valores, somados)
   const componentes = semBase.map((c, i) => ({ ...c, base: bases[i] }))
 
   const totalTributos = Money.fromMinor(divRound(num * porForaSum - constanteForaSum * denom, denomU))
@@ -283,7 +328,9 @@ export function formarPreco(entrada: EntradaPreco): ResultadoPreco {
   const memoria: PassoMemoria[] = [
     { rotulo: 'Custo econômico', valor: custo.toDecimalString() },
     { rotulo: 'Preço econômico', valor: precoEconomico.toDecimalString() },
-    ...componentes.flatMap((c, i) => passosDoTributo(tributos[i], c, excluidos[i].map((j) => tributos[j].codigo))),
+    ...componentes.flatMap((c, i) => passosDoTributo(
+      tributos[i], c, excluidos[i].map((j) => tributos[j].codigo), somados[i].map((j) => tributos[j].codigo),
+    )),
     { rotulo: 'Total da operação', valor: totalOperacao.toDecimalString() },
   ]
 
@@ -300,17 +347,25 @@ export function formarPreco(entrada: EntradaPreco): ResultadoPreco {
 
 /** A linha do tributo na memória — e, quando a base é reduzida, a linha da base antes, com o fundamento.
  *  `codigosExcluidos` são só os que DE FATO saíram (presentes na coluna, no preço e com alíquota > 0). */
-export function passosDoTributo(t: EspecTributo, c: ComponenteTributo, codigosExcluidos: string[]): PassoMemoria[] {
+export function passosDoTributo(
+  t: EspecTributo,
+  c: ComponenteTributo,
+  codigosExcluidos: string[],
+  codigosSomados: string[] = [],
+): PassoMemoria[] {
   const passo = {
     rotulo: `Tributo ${c.codigo} (${c.modo === 'OUTSIDE' ? 'por fora' : 'no preço'})`,
     valor: c.valor.toDecimalString(),
   }
   const temValor = (t.excluiValorDaBase?.minor ?? BigInt(0)) > BigInt(0)
-  if (codigosExcluidos.length === 0 && !temValor) return [passo]
+  if (codigosExcluidos.length === 0 && !temValor && codigosSomados.length === 0) return [passo]
   const partes = [...new Set(codigosExcluidos)]
   if (temValor) partes.push(t.rotuloValorDaBase ?? 'valor excluído')
   const fundamento = t.fundamentoBase ? ` — ${t.fundamentoBase}` : ''
-  return [{ rotulo: `Base de ${c.codigo} (preço econômico − ${partes.join(' − ')}${fundamento})`, valor: c.base.toDecimalString() }, passo]
+  // 6h (CALC-3): o que entrou na base vem com "+" (IPI na base do ICMS a consumidor final)
+  const mais = [...new Set(codigosSomados)].map((s) => ` + ${s}`).join('')
+  const menos = partes.length > 0 ? ` − ${partes.join(' − ')}` : ''
+  return [{ rotulo: `Base de ${c.codigo} (preço econômico${mais}${menos}${fundamento})`, valor: c.base.toDecimalString() }, passo]
 }
 
 export interface ResultadoComprador {

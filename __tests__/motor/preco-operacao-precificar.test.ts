@@ -103,15 +103,17 @@ describe('AC-101 — 2033 (IBS/CBS 26,5% POR FORA, crédito cheio na compra → 
     expect(c.margemSobreTotal.scaled).toBe(BigInt('1581051397')) // 223,85 ÷ 1.415,83 — informativa (§6)
   })
 
-  it('duas linhas IBS 0,177 + CBS 0,088: 198,10 + 98,49 = 296,59 (POR COMPONENTE); total da nota segue 1.415,83 (uma divisão)', () => {
-    // A soma por componente perde 1 centavo frente à linha única (296,60). O total da nota NÃO é "preço + Σ por
-    // fora" re-somado: é custo × (1 + Σ OUTSIDE) ÷ denom numa divisão exata (ADR-PT-006) — mesmo critério do
-    // Cenário B (135,38). Preço econômico e lucro são idênticos ao caso de uma linha.
+  it('duas linhas IBS 0,177 + CBS 0,088: 198,10 + 98,49 = 296,59 (POR COMPONENTE); total da nota 1.415,82 (a soma)', () => {
+    // A soma por componente perde 1 centavo frente à linha única (296,60). 6h (D-6h-4/CALC-7): o total da nota
+    // passou a ser "preço + Σ por fora" já arredondados, como a NF-e, nos três objetivos — antes era custo × (1 + Σ
+    // OUTSIDE) ÷ denom (1.415,83), e a conta "preço + IBS + CBS" da tabela não fechava. O engine segue com o critério
+    // dele (Cenário B, 135,38); preço econômico e lucro são idênticos ao caso de uma linha.
     const c = precificarOperacao({ custoLiquido: m('727.50'), matriz: MATRIZ, tributos: R2033_DUAS_LINHAS, objetivo: 'keep_margin_percent' })
     expect(c.precoEconomico.toDecimalString()).toBe('1119.23')
     expect(c.tributosPorFora.map((t) => [t.codigo, t.valor.toDecimalString()])).toEqual([['IBS', '198.10'], ['CBS', '98.49']])
     expect(c.totalTributosPorFora.toDecimalString()).toBe('296.59')
-    expect(c.totalNota.toDecimalString()).toBe('1415.83')
+    expect(c.totalNota.toDecimalString()).toBe('1415.82')
+    expect(c.memoria.find((p) => p.rotulo === 'Total da operação')?.valor).toBe('1415.82') // a memória diz a mesma soma
     expect(c.lucroUnitario.toDecimalString()).toBe('223.85')
   })
 
@@ -291,12 +293,13 @@ describe('comprador B2B/B2C (§5.5, AC-107) — o preço do vendedor não muda (
     expect(c.memoria.map((p) => p.valor).join(' ')).toContain('LC 214 art. 47')
   })
 
-  it('2033 em duas linhas (IBS + CBS): crédito 296,59 → custo 1.119,24 (1 centavo do arredondamento por componente)', () => {
-    // total da nota 1.415,83 (divisão exata) − Σ componentes arredondados 296,59. Com uma linha combinada dá 1.119,23.
+  it('2033 em duas linhas (IBS + CBS): crédito 296,59 → custo 1.119,23 (= o preço econômico, como na linha única)', () => {
+    // 6h (D-6h-4/CALC-7): total da nota 1.415,82 (preço + IBS + CBS arredondados) − crédito 296,59. Antes o total era
+    // a divisão própria (1.415,83) e o custo de quem credita tudo saía 1 centavo acima do preço econômico.
     const duas = precificarOperacao({ custoLiquido: m('727.50'), matriz: MATRIZ, tributos: R2033_DUAS_LINHAS, objetivo: 'keep_margin_percent' })
     const c = custoCompradorOperacao(duas, REGULAR, ctx({ lado: 'reforma', vendedorRegime: 'PRESUMIDO', aliqIbsCbsAno: r('0.265') }))
     expect(c.creditoComprador.toDecimalString()).toBe('296.59')
-    expect(c.custoCompradorLiquido.toDecimalString()).toBe('1119.24')
+    expect(c.custoCompradorLiquido.toDecimalString()).toBe('1119.23')
   })
 
   it('OUTSIDE NAO_RECUPERAVEL (ex.: IS) nunca credita, mesmo p/ cliente REGULAR (BR-002)', () => {

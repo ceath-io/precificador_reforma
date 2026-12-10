@@ -58,6 +58,20 @@
 //   §4.5 custo bruto = Σ linhas; custo líquido = Σ (linha − créditos) — com o piso 0 por linha, quando há
 //        piso o total líquido é a Σ das linhas já pisadas (não `bruto − créditos`).
 //
+//   6h (D-6h-2/D-6h-3, 02-dez-2026) CRÉDITO POR TRIBUTO E O "SIM" QUE SÓ FORÇA O QUE O REGIME PERMITE:
+//        em cada tributo vale, nesta ordem, a FRAÇÃO da linha (cópia da categoria de despesa — `creditoIcmsFrac`,
+//        `creditoPisCofinsFrac`, `creditoIbsCbsFrac`), o OVERRIDE (true = integral do que o regime permite; false
+//        = nada) e, sem nenhum dos dois, a matriz automática acima — byte a byte. A decisão humana vence a matriz
+//        do ITEM (tipo, regime do item, fornecedor) e vale também para despesa direta e rateio; o REGIME DO
+//        VENDEDOR vence a decisão humana: Simples não credita nada; Presumido e Real cumulativo, só ICMS (e IPI do
+//        industrial); Real não cumulativo, ICMS, PIS/COFINS pela base legal e IPI do industrial; na reforma o
+//        Simples por dentro não credita IBS/CBS. Mão de obra e tributo não reformado nunca creditam. Crédito =
+//        valor legal × fração: ICMS = o destacado (o que resta, de 2027 a 2032); PIS/COFINS = pela base legal
+//        (UMA divisão por tributo); IBS/CBS = o pago na compra. `reducaoIbsCbsFrac` reduz a alíquota de IBS/CBS
+//        DA COMPRA (LC 214): IBS/CBS por fora = base × alíquota × (1 − redução), UMA divisão.
+//        D-6h-1: venda isenta de ICMS (`estornaCreditoIcms`) ESTORNA o crédito de ICMS de toda linha (LC 87 art.
+//        21 I), também sob decisão humana.
+//
 // Nada aqui decide alíquota nem cronograma: as frações do ano são INJETADAS em `ParametrosReformaCusto`
 // (o orquestrador de colunas as deriva de reforma-transicao.ts) — este arquivo nunca consulta o calendário.
 
@@ -118,7 +132,7 @@ function linhaIntegral(c: Componente, custoBruto: Money, memoria: string[]): Com
 /** Linha `tributo_nao_reformado`: não é custo — é INCLUDED no preço, igual em todas as colunas (BR-103). */
 function linhaNaoReformado(c: Componente): ComponenteCusto {
   const memoria = ['não entra no custo — INCLUDED no preço (BR-103)']
-  if (c.creditavelHojeOverride != null || c.creditavelReformaOverride != null) {
+  if (temQualquerDecisao(c)) {
     memoria.push('override de crédito ignorado: tributo não reformado não é custo (BR-103)')
   }
   return { componente: c, custoBruto: Money.zero(), creditos: [], custoLiquido: Money.zero(), override: false, memoria }
@@ -183,12 +197,66 @@ function validarComponentes(componentes: Componente[]): void {
     if (c.valorBruto.minor < BigInt(0)) {
       throw new CustoLiquidoInvalido('VALOR_BRUTO_NEGATIVO', `"${c.descricao}": valorBruto ${c.valorBruto.toDecimalString()} < 0`)
     }
+    // 6h: as frações da linha (crédito por tributo e redução de IBS/CBS) são frações de verdade, 0..1
+    const fracoes: Array<[string, Rate | null | undefined]> = [
+      ['creditoIcmsFrac', c.creditoIcmsFrac], ['creditoPisCofinsFrac', c.creditoPisCofinsFrac],
+      ['creditoIbsCbsFrac', c.creditoIbsCbsFrac], ['reducaoIbsCbsFrac', c.reducaoIbsCbsFrac],
+    ]
+    for (const [campo, f] of fracoes) {
+      if (f != null && !ehFracao(f)) {
+        throw new CustoLiquidoInvalido('FRACAO_INVALIDA', `"${c.descricao}": ${campo} ${rateStr(f)} fora de 0..1`)
+      }
+    }
   }
+}
+
+// ─── 6h — decisão humana por tributo (D-6h-2/D-6h-3) ──────────────────────────────────────────────
+
+/** A decisão sobre o crédito de UM tributo: fração da linha (categoria), override ou nenhuma (automático).
+ *  O override `true` é a fração 1 do que o regime permite; o `false`, nada. */
+type Decisao =
+  | { modo: 'auto' }
+  | { modo: 'nada' }
+  | { modo: 'fracao'; fracao: Rate; origem: 'fracao' | 'override' }
+
+function decisaoDe(fracao: Rate | null | undefined, override: boolean | null | undefined): Decisao {
+  if (fracao != null) return { modo: 'fracao', fracao, origem: 'fracao' }
+  if (override === false) return { modo: 'nada' }
+  if (override === true) return { modo: 'fracao', fracao: Rate.fromScaled(RATE_UNIT), origem: 'override' }
+  return { modo: 'auto' }
+}
+
+/** Fração em % para a memória ('40%', '100%', '33,3333%'). Só exibição. */
+function pctStr(r: Rate): string {
+  const centesimos = r.scaled * BigInt(100)
+  const int = centesimos / RATE_UNIT
+  const frac = (centesimos % RATE_UNIT).toString().padStart(Number(RATE_SCALE), '0').replace(/0+$/, '')
+  return `${int}${frac ? ',' + frac : ''}%`
+}
+
+/** Despesa direta / rateio com decisão humana que pode gerar crédito VELHO (ICMS, PIS/COFINS, IPI): fração
+ *  informada (mesmo 0) ou "Sim". O "Não" sozinho não muda nada — a linha já não credita pela matriz. */
+function temDecisaoVelha(c: Componente): boolean {
+  return c.creditoIcmsFrac != null || c.creditoPisCofinsFrac != null || c.creditavelHojeOverride === true
+}
+
+/** Despesa direta / rateio que a decisão humana manda creditar IBS/CBS (fração > 0 ou "Sim") — a linha passa a
+ *  carregar IBS/CBS por fora na reforma, como a despesa marcada "com IBS/CBS". */
+function decisaoCreditaIbsCbs(c: Componente): boolean {
+  return (c.creditoIbsCbsFrac != null && c.creditoIbsCbsFrac.scaled > BigInt(0)) || c.creditavelReformaOverride === true
+}
+
+/** Alguma decisão humana de crédito informada na linha (para a memória de quem nunca credita). */
+function temQualquerDecisao(c: Componente): boolean {
+  return c.creditavelHojeOverride != null || c.creditavelReformaOverride != null
+    || c.creditoIcmsFrac != null || c.creditoPisCofinsFrac != null || c.creditoIbsCbsFrac != null
 }
 
 /** Linha que, na reforma, carrega IBS/CBS destacado (§4.2): tipos com crédito potencial + despesa direta marcada. */
 function temIbsCbsNaReforma(c: Componente): boolean {
   return TIPOS_COM_CREDITO_POTENCIAL.includes(c.tipo) || (c.tipo === 'despesa_direta' && c.comIbsCbs)
+    // 6h: despesa/rateio que a decisão humana manda creditar IBS/CBS também carrega IBS/CBS
+    || ((c.tipo === 'despesa_direta' || c.tipo === 'rateio_indireto') && decisaoCreditaIbsCbs(c))
 }
 
 function somarPorTributo(componentes: ComponenteCusto[], chaves: string[]): Record<string, Money> {
@@ -256,20 +324,26 @@ interface ValoresSistemaVelho {
  */
 function creditoPisCofinsPelaBase(
   c: Componente,
-  eixo: Natureza,
+  ipiCreditado: Money,
   aliq: { pis: Rate; cofins: Rate },
   memoria: string[],
+  /** 6h: fração da decisão humana (categoria); ausente = integral (a conta e a memória da 6g, byte a byte) */
+  fracao?: Rate,
 ): [pis: Money, cofins: Money] {
   const icms = ou0(c.tributos.icms)
   const icmsSt = ou0(c.tributos.icmsSt)
-  const creditaIpi = eixo === 'fabricacao' && (c.tipo === 'insumo' || c.creditavelHojeOverride === true)
-  const ipiCreditado = creditaIpi ? ou0(c.tributos.ipi) : Money.zero()
   let base = c.valorBruto.sub(icms).sub(icmsSt).sub(ipiCreditado)
   if (base.lt(Money.zero())) base = Money.zero()
-  const pis = base.applyRate(aliq.pis)
-  const cofins = base.applyRate(aliq.cofins)
+  const parcial = fracao !== undefined && fracao.scaled !== RATE_UNIT
+  // 6h: com fração, UMA divisão por tributo — base × alíquota × fração (escala 20) ÷ 10²⁰
+  const aplicar = (a: Rate): Money => (parcial
+    ? Money.fromMinor(divRound(base.minor * a.scaled * (fracao as Rate).scaled, RATE_UNIT * RATE_UNIT))
+    : base.applyRate(a))
+  const pis = aplicar(aliq.pis)
+  const cofins = aplicar(aliq.cofins)
+  const sufixo = parcial ? ` × ${pctStr(fracao as Rate)} (decisão humana)` : ''
   memoria.push(
-    `base do crédito PIS/COFINS = ${c.valorBruto.toDecimalString()} − ICMS ${icms.toDecimalString()} − ICMS-ST ${icmsSt.toDecimalString()}${ipiCreditado.gt(Money.zero()) ? ` − IPI creditado ${ipiCreditado.toDecimalString()}` : ''} = ${base.toDecimalString()} (Lei 14.592/2023; STJ Tema 1.231) → PIS ${rateStr(aliq.pis)} = ${pis.toDecimalString()}, COFINS ${rateStr(aliq.cofins)} = ${cofins.toDecimalString()}`,
+    `base do crédito PIS/COFINS = ${c.valorBruto.toDecimalString()} − ICMS ${icms.toDecimalString()} − ICMS-ST ${icmsSt.toDecimalString()}${ipiCreditado.gt(Money.zero()) ? ` − IPI creditado ${ipiCreditado.toDecimalString()}` : ''} = ${base.toDecimalString()} (Lei 14.592/2023; STJ Tema 1.231) → PIS ${rateStr(aliq.pis)}${sufixo} = ${pis.toDecimalString()}, COFINS ${rateStr(aliq.cofins)}${sufixo} = ${cofins.toDecimalString()}`,
   )
   return [pis, cofins]
 }
@@ -302,74 +376,156 @@ function creditosSistemaVelho(
   v: ValoresSistemaVelho,
   memoria: string[],
   qualif: 'destacado' | 'remanescente',
+  /** 6h: despesa direta / rateio — o tributo SEM decisão humana não credita (a matriz automática não dá
+   *  crédito a esses tipos, §4.1); só a decisão humana (fração ou "Sim") credita. */
+  autoSemCredito = false,
 ): { creditos: CreditoComponente[]; override: boolean } {
-  const industrial = eixo === 'fabricacao' // derivação local: mantém o código (e as memórias) da 2a intocados
-  const { icms, pis, cofins, ipi } = v
-  const plural = `${qualif}s`
+  const dIcms = decisaoDe(c.creditoIcmsFrac, c.creditavelHojeOverride)
+  const dPisCofins = decisaoDe(c.creditoPisCofinsFrac, c.creditavelHojeOverride)
+  const dIpi = decisaoDe(undefined, c.creditavelHojeOverride)
 
-  if (c.creditavelHojeOverride === false) {
+  if (dIcms.modo === 'nada' && dPisCofins.modo === 'nada') {
+    // "Não" sem fração em nenhum tributo: a memória e o número da 6g, byte a byte
     memoria.push(qualif === 'destacado'
       ? 'override humano: sem crédito hoje (BR-104)'
       : 'override humano: sem crédito velho remanescente (BR-104)')
     return { creditos: [], override: true }
   }
-  if (c.creditavelHojeOverride === true) {
-    const regra = `override humano: credita o ${qualif} (BR-104)`
-    // 6g: com as alíquotas do Real injetadas, o PIS/COFINS forçado é o da BASE LEGAL (não o destacado) — salvo
-    // na compra que a lei veda (monofásico; PIS e COFINS informados zero): aí o override força o destacado,
-    // como antes da 6g, e não um crédito de 9,25% que a nota diz não existir.
-    let pisO = pis
-    let cofinsO = cofins
-    if (vendedor.aliquotasCreditoPisCofins && c.regimeItem !== 'monofasico' && !compraSemPisCofins(c)) {
-      ;[pisO, cofinsO] = v.pisCofinsVigente
-        ? creditoPisCofinsPelaBase(c, eixo, vendedor.aliquotasCreditoPisCofins, memoria)
-        : [Money.zero(), Money.zero()]
-    }
-    if (industrial) {
-      // Industrial: o override alcança TAMBÉM o IPI — é assim que o humano força o crédito fora de insumo
-      // (AC-205 "override disponível"); ICMS-ST segue nunca (não é crédito simples — §4.1/§4.3).
-      memoria.push(`override humano: credita ICMS ${icms.toDecimalString()} + PIS ${pisO.toDecimalString()} + COFINS ${cofinsO.toDecimalString()} + IPI ${ipi.toDecimalString()} ${plural} (BR-104; ICMS-ST nunca)`)
-      return { creditos: montarCreditos([['ICMS', icms, regra], ['PIS', pisO, regra], ['COFINS', cofinsO, regra], ['IPI', ipi, regra]]), override: true }
-    }
-    // S3 §14.2: no eixo servico o override força ICMS+PIS+COFINS — é assim que o humano vence a negativa
-    // da matriz do prestador; o IPI segue exclusivo do industrial (RIPI art. 226) e ICMS-ST nunca credita.
-    memoria.push(eixo === 'servico'
-      ? `override humano: credita ICMS ${icms.toDecimalString()} + PIS ${pisO.toDecimalString()} + COFINS ${cofinsO.toDecimalString()} ${plural} (BR-104; IPI só no industrial e ICMS-ST nunca — §14.2)`
-      : `override humano: credita ICMS ${icms.toDecimalString()} + PIS ${pisO.toDecimalString()} + COFINS ${cofinsO.toDecimalString()} ${plural} (BR-104; IPI/ST nunca no comércio)`)
-    return { creditos: montarCreditos([['ICMS', icms, regra], ['PIS', pisO, regra], ['COFINS', cofinsO, regra]]), override: true }
-  }
+  const humano = dIcms.modo !== 'auto' || dPisCofins.modo !== 'auto' || dIpi.modo !== 'auto'
 
   if (vendedor.regime === 'SIMPLES') {
-    memoria.push('§4.1 vendedor SIMPLES: nenhum crédito na compra (carga dentro do DAS)')
-    return { creditos: [], override: false }
+    // D-6h-3: o regime do vendedor vence a decisão humana — o optante não credita nada (LC 123 art. 23)
+    memoria.push(humano
+      ? '§4.1 vendedor SIMPLES: nenhum crédito na compra (carga dentro do DAS) — o regime não permite, nem por decisão humana (D-6h-3)'
+      : '§4.1 vendedor SIMPLES: nenhum crédito na compra (carga dentro do DAS)')
+    return { creditos: [], override: humano }
   }
 
+  const entradas: Array<[string, Money, string]> = []
+  // O IPI que a linha de fato credita — é ele que sai da base do PIS/COFINS (6g). Automático: só o do insumo do
+  // industrial (§13.2); decisão humana ("Sim"): o do industrial em qualquer tipo (AC-205). Destacado (o IPI só
+  // remanesce enquanto existe, quando o remanescente é o próprio destacado).
+  const ipiCreditado = eixo === 'fabricacao'
+    && ((dIpi.modo === 'auto' && !autoSemCredito && c.tipo === 'insumo') || dIpi.modo === 'fracao')
+    ? ou0(c.tributos.ipi)
+    : Money.zero()
+
+  creditoIcmsVelho(c, vendedor, eixo, v.icms, dIcms, qualif, autoSemCredito, memoria, entradas)
+  creditoPisCofinsVelho(c, vendedor, v, dPisCofins, ipiCreditado, qualif, autoSemCredito, memoria, entradas)
+  creditoIpiVelho(c, eixo, v.ipi, dIpi, qualif, autoSemCredito, memoria, entradas)
+  return { creditos: montarCreditos(entradas), override: humano }
+}
+
+/** ICMS do sistema velho — vendedor PRESUMIDO ou REAL (o SIMPLES já saiu sem nada). */
+function creditoIcmsVelho(
+  c: Componente,
+  vendedor: ContextoVendedor,
+  eixo: Natureza,
+  icms: Money,
+  d: Decisao,
+  qualif: 'destacado' | 'remanescente',
+  autoSemCredito: boolean,
+  memoria: string[],
+  entradas: Array<[string, Money, string]>,
+): void {
+  if (d.modo === 'nada') {
+    memoria.push('decisão humana: sem crédito de ICMS (BR-104)')
+    return
+  }
+  if (vendedor.estornaCreditoIcms) {
+    // D-6h-1: venda isenta — o crédito de ICMS das compras é estornado, também sob decisão humana (o regime vence)
+    memoria.push(`ICMS 0 — estorno: a venda é isenta de ICMS, o crédito da compra é estornado (LC 87 art. 21 I)${icms.gt(Money.zero()) ? `; ${icms.toDecimalString()} fica no custo` : ''}`)
+    return
+  }
+  if (d.modo === 'fracao') {
+    // D-6h-3: a decisão humana vence a matriz do item (tipo, regime do item, prestador) — vale o valor legal
+    // (o ICMS destacado; na transição, o que resta no ano) × a fração, com UM arredondamento
+    const credito = d.fracao.scaled === RATE_UNIT ? icms : icms.applyRate(d.fracao)
+    const regra = d.origem === 'override'
+      ? `override humano: credita o ICMS ${qualif} (BR-104)`
+      : `decisão humana (categoria): credita ${pctStr(d.fracao)} do ICMS ${qualif} (D-6h-2)`
+    memoria.push(`crédito ICMS ${icms.toDecimalString()}${d.fracao.scaled === RATE_UNIT ? '' : ` × ${pctStr(d.fracao)}`} = ${credito.toDecimalString()} — ${regra}`)
+    entradas.push(['ICMS', credito, regra])
+    return
+  }
+  if (autoSemCredito) {
+    memoria.push('ICMS 0 — despesa/rateio sem decisão humana de crédito de ICMS (§4.1)')
+    return
+  }
   // PRESUMIDO e REAL creditam o ICMS considerado se o item é normal/monofásico; ST/isento → 0.
   // S3 §14.2: EXCETO no eixo servico — o prestador puro não é contribuinte de ICMS (sem débito de saída,
   // não há o que compensar), então o destacado/remanescente fica no custo em QUALQUER regime e tipo;
-  // isso DESLIGA inclusive o ramo que creditava ICMS no PRESUMIDO. Só o override humano força (BR-104).
-  const entradas: Array<[string, Money, string]> = []
+  // isso DESLIGA inclusive o ramo que creditava ICMS no PRESUMIDO. Só a decisão humana força (BR-104).
   if (eixo === 'servico') {
     memoria.push(icms.gt(Money.zero())
       ? `ICMS ${icms.toDecimalString()} fica no custo — prestador de serviço não é contribuinte de ICMS (§14.2; override BR-104 disponível)`
       : qualif === 'destacado' ? 'ICMS não destacado → crédito 0 (§14.2)' : 'ICMS remanescente 0 → crédito 0 (§14.2)')
-  } else {
-    const icmsPermitido = c.regimeItem === 'normal' || c.regimeItem === 'monofasico'
-    if (!icmsPermitido) {
-      memoria.push(
-        c.regimeItem === 'st'
-          ? 'ICMS 0 — item ST: ICMS retido na compra é custo (§4.1)'
-          : 'ICMS 0 — item isento: sem ICMS a creditar (§4.1)',
-      )
-    } else if (icms.gt(Money.zero())) {
-      const regra = `§4.1 ${vendedor.regime} credita ICMS ${qualif} (item ${c.regimeItem})`
-      memoria.push(`crédito ICMS ${icms.toDecimalString()} — ${regra}`)
-      entradas.push(['ICMS', icms, regra])
-    } else {
-      memoria.push(qualif === 'destacado' ? 'ICMS não destacado → crédito 0 (§4.1)' : 'ICMS remanescente 0 → crédito 0 (§4.1)')
-    }
+    return
   }
+  const icmsPermitido = c.regimeItem === 'normal' || c.regimeItem === 'monofasico'
+  if (!icmsPermitido) {
+    memoria.push(
+      c.regimeItem === 'st'
+        ? 'ICMS 0 — item ST: ICMS retido na compra é custo (§4.1)'
+        : 'ICMS 0 — item isento: sem ICMS a creditar (§4.1)',
+    )
+  } else if (icms.gt(Money.zero())) {
+    const regra = `§4.1 ${vendedor.regime} credita ICMS ${qualif} (item ${c.regimeItem})`
+    memoria.push(`crédito ICMS ${icms.toDecimalString()} — ${regra}`)
+    entradas.push(['ICMS', icms, regra])
+  } else {
+    memoria.push(qualif === 'destacado' ? 'ICMS não destacado → crédito 0 (§4.1)' : 'ICMS remanescente 0 → crédito 0 (§4.1)')
+  }
+}
 
+/** PIS/COFINS do sistema velho — vendedor PRESUMIDO ou REAL (o SIMPLES já saiu sem nada). */
+function creditoPisCofinsVelho(
+  c: Componente,
+  vendedor: ContextoVendedor,
+  v: ValoresSistemaVelho,
+  d: Decisao,
+  ipiCreditado: Money,
+  qualif: 'destacado' | 'remanescente',
+  autoSemCredito: boolean,
+  memoria: string[],
+  entradas: Array<[string, Money, string]>,
+): void {
+  const { pis, cofins } = v
+  const plural = `${qualif}s`
+  if (d.modo === 'nada') {
+    memoria.push('decisão humana: sem crédito de PIS/COFINS (BR-104)')
+    return
+  }
+  if (d.modo === 'fracao') {
+    // D-6h-3: só o Real não cumulativo credita PIS/COFINS; no Presumido e no Real cumulativo nem o "Sim" cria
+    // crédito (Lei 10.833 art. 10; Lei 10.637 art. 8º). Valor legal = pela base (6g), qualquer que seja o item.
+    if (vendedor.regime !== 'REAL' || vendedor.pisCofinsCumulativo) {
+      memoria.push(`PIS/COFINS 0 — o regime não permite: ${vendedor.regime === 'PRESUMIDO' ? 'PRESUMIDO' : 'Real cumulativo'} não credita PIS/COFINS, nem por decisão humana (D-6h-3)`)
+      return
+    }
+    const regra = d.origem === 'override'
+      ? `override humano: credita o PIS/COFINS ${qualif} pela base legal (BR-104)`
+      : `decisão humana (categoria): credita ${pctStr(d.fracao)} do PIS/COFINS pela base legal (D-6h-2)`
+    if (!v.pisCofinsVigente) {
+      memoria.push('PIS/COFINS extintos no ano → crédito 0 (§5.3)')
+      return
+    }
+    if (vendedor.aliquotasCreditoPisCofins) {
+      const [pisB, cofinsB] = creditoPisCofinsPelaBase(c, ipiCreditado, vendedor.aliquotasCreditoPisCofins, memoria, d.fracao)
+      entradas.push(['PIS', pisB, regra], ['COFINS', cofinsB, regra])
+      return
+    }
+    // chamador que não injeta as alíquotas do Real (só teste antigo): o destacado × a fração
+    const pisF = d.fracao.scaled === RATE_UNIT ? pis : pis.applyRate(d.fracao)
+    const cofinsF = d.fracao.scaled === RATE_UNIT ? cofins : cofins.applyRate(d.fracao)
+    memoria.push(`crédito PIS ${pisF.toDecimalString()} + COFINS ${cofinsF.toDecimalString()} ${plural} — ${regra}`)
+    entradas.push(['PIS', pisF, regra], ['COFINS', cofinsF, regra])
+    return
+  }
+  if (autoSemCredito) {
+    memoria.push('PIS/COFINS 0 — despesa/rateio sem decisão humana de crédito de PIS/COFINS (§4.1)')
+    return
+  }
   if (vendedor.regime === 'PRESUMIDO') {
     memoria.push('PIS/COFINS 0 — §4.1 PRESUMIDO (cumulativo) não credita')
   } else if (vendedor.pisCofinsCumulativo) {
@@ -388,7 +544,7 @@ function creditosSistemaVelho(
       memoria.push('PIS/COFINS 0 — o fornecedor informou PIS e COFINS zero: compra não sujeita ao pagamento, sem crédito (Lei 10.833 art. 3º §2º II)')
     } else {
       const regra = 'REAL (não cumulativo) credita PIS/COFINS sobre o valor da aquisição sem o ICMS e o ST (Lei 14.592/2023; ADI SRF 15/2007)'
-      const [pisB, cofinsB] = creditoPisCofinsPelaBase(c, eixo, vendedor.aliquotasCreditoPisCofins, memoria)
+      const [pisB, cofinsB] = creditoPisCofinsPelaBase(c, ipiCreditado, vendedor.aliquotasCreditoPisCofins, memoria)
       entradas.push(['PIS', pisB, regra], ['COFINS', cofinsB, regra])
     }
   } else {
@@ -399,6 +555,46 @@ function creditosSistemaVelho(
       memoria.push(qualif === 'destacado' ? 'PIS/COFINS não destacados → crédito 0 (§4.1)' : 'PIS/COFINS remanescentes 0 → crédito 0 (§4.1)')
     }
     entradas.push(['PIS', pis, regra], ['COFINS', cofins, regra])
+  }
+}
+
+/** IPI do sistema velho — vendedor PRESUMIDO ou REAL (o SIMPLES já saiu sem nada). */
+function creditoIpiVelho(
+  c: Componente,
+  eixo: Natureza,
+  ipi: Money,
+  d: Decisao,
+  qualif: 'destacado' | 'remanescente',
+  autoSemCredito: boolean,
+  memoria: string[],
+  entradas: Array<[string, Money, string]>,
+): void {
+  const industrial = eixo === 'fabricacao' // derivação local: mantém o código (e as memórias) da 2a intocados
+  if (d.modo === 'nada') {
+    memoria.push('decisão humana: sem crédito de IPI (BR-104)')
+    return
+  }
+  if (d.modo === 'fracao') {
+    // "Sim": o IPI do industrial em qualquer tipo (AC-205 "override disponível"); fora do industrial o
+    // regime não credita IPI (RIPI art. 226 — o comércio e o prestador não são contribuintes) e o ICMS-ST nunca
+    if (!industrial) {
+      memoria.push(eixo === 'servico'
+        ? 'IPI 0 — prestador de serviço não é contribuinte de IPI, nem por decisão humana (§14.2)'
+        : 'IPI 0 — comércio não credita IPI, nem por decisão humana (§4.1/§4.3)')
+      return
+    }
+    if (ipi.gt(Money.zero())) {
+      const regra = `override humano: credita o IPI ${qualif} do industrial (BR-104)`
+      memoria.push(`crédito IPI ${ipi.toDecimalString()} — ${regra}`)
+      entradas.push(['IPI', ipi, regra])
+    } else {
+      memoria.push(qualif === 'destacado' ? 'IPI não destacado → crédito 0 (§13.2)' : 'IPI remanescente 0 → crédito 0 (§13.2)')
+    }
+    return
+  }
+  if (autoSemCredito) {
+    memoria.push('IPI 0 — despesa/rateio sem decisão humana de crédito (§4.1)')
+    return
   }
   // S2 §13.2 — IPI: só o INDUSTRIAL credita, e só sobre INSUMO da industrialização. O crédito de IPI
   // independe do regime de IR (RIPI art. 226), por isso vale em PRESUMIDO e REAL — o SIMPLES já retornou
@@ -417,13 +613,19 @@ function creditosSistemaVelho(
   } else {
     memoria.push(qualif === 'destacado' ? 'IPI não destacado → crédito 0 (§13.2)' : 'IPI remanescente 0 → crédito 0 (§13.2)')
   }
-  return { creditos: montarCreditos(entradas), override: false }
 }
 
 // ─── HOJE (§4.1) ──────────────────────────────────────────────────────────────────────────────────
 
-/** Créditos de ENTRADA hoje numa linha com crédito potencial: override humano (BR-104) ou matriz §4.1/§13.2/§14.2. */
-function creditosHoje(c: Componente, vendedor: ContextoVendedor, eixo: Natureza, memoria: string[]): { creditos: CreditoComponente[]; override: boolean } {
+/** Créditos de ENTRADA hoje numa linha com crédito potencial (ou despesa/rateio com decisão humana — 6h):
+ *  decisão humana por tributo (D-6h-2/D-6h-3) ou matriz §4.1/§13.2/§14.2. */
+function creditosHoje(
+  c: Componente,
+  vendedor: ContextoVendedor,
+  eixo: Natureza,
+  memoria: string[],
+  autoSemCredito = false,
+): { creditos: CreditoComponente[]; override: boolean } {
   const industrial = eixo === 'fabricacao' // derivação local: código/memórias da 2a intocados (regressão)
   const ipi = ou0(c.tributos.ipi)
   const icmsSt = ou0(c.tributos.icmsSt)
@@ -451,7 +653,7 @@ function creditosHoje(c: Componente, vendedor: ContextoVendedor, eixo: Natureza,
   return creditosSistemaVelho(
     c, vendedor, eixo,
     { icms: ou0(c.tributos.icms), pis: ou0(c.tributos.pis), cofins: ou0(c.tributos.cofins), ipi, pisCofinsVigente: true },
-    memoria, 'destacado',
+    memoria, 'destacado', autoSemCredito,
   )
 }
 
@@ -460,16 +662,28 @@ function linhaHoje(c: Componente, vendedor: ContextoVendedor, eixo: Natureza, av
 
   const custoBruto = c.valorBruto
   const memoria = [`custo bruto ${custoBruto.toDecimalString()} (valor pago ao fornecedor)`]
-  const overrideIgnorado = c.creditavelHojeOverride === true ? ' — override de crédito ignorado' : ''
+  const overrideIgnorado = c.creditavelHojeOverride === true
+    || c.creditoIcmsFrac != null || c.creditoPisCofinsFrac != null
+    ? ' — override de crédito ignorado'
+    : ''
 
   switch (c.tipo) {
     case 'mao_de_obra':
       memoria.push(`BR-101 mão de obra: sem crédito (custo por absorção)${overrideIgnorado}`)
       return linhaIntegral(c, custoBruto, memoria)
     case 'despesa_direta':
-    case 'rateio_indireto':
-      memoria.push(`despesa/rateio: sem crédito hoje (§4.1)${overrideIgnorado}`)
-      return linhaIntegral(c, custoBruto, memoria)
+    case 'rateio_indireto': {
+      if (!temDecisaoVelha(c)) {
+        memoria.push('despesa/rateio: sem crédito hoje (§4.1)')
+        return linhaIntegral(c, custoBruto, memoria)
+      }
+      // 6h (D-6h-3, CALC-5): a decisão humana (fração da categoria ou "Sim") credita também a despesa direta e o
+      // rateio — energia, aluguel e frete do Lucro Real creditam PIS/COFINS (Leis 10.637/10.833 art. 3º) —, só
+      // no que o regime do vendedor permite; o tributo sem decisão segue sem crédito (§4.1)
+      memoria.push('despesa/rateio: crédito pela decisão humana — só o que o regime do vendedor permite (D-6h-3)')
+      const { creditos, override } = creditosHoje(c, vendedor, eixo, memoria, true)
+      return fecharLinha(c, custoBruto, undefined, creditos, override, memoria, avisos)
+    }
     default: {
       // mercadoria_revenda | insumo | servico_tomado (TIPOS_COM_CREDITO_POTENCIAL)
       const { creditos, override } = creditosHoje(c, vendedor, eixo, memoria)
@@ -506,9 +720,14 @@ export function custoLiquidoHoje(componentes: Componente[], vendedor: ContextoVe
 
 interface Elegibilidade {
   elegivel: boolean
+  /** 6h: a fração do IBS/CBS pago que credita (1 = cheio; 0 = nada) */
+  fracao: Rate
   override: boolean
   regra: string
 }
+
+const RATE_ZERO_C = Rate.fromScaled(BigInt(0))
+const RATE_UM_C = Rate.fromScaled(RATE_UNIT)
 
 /** true quando o sistema velho já acabou no ano (2033+): nenhum destacado remanesce — sem créditos velhos. */
 function sistemaVelhoEncerrado(p: ParametrosReformaCusto): boolean {
@@ -532,6 +751,7 @@ function creditosVelhosRemanescentes(
   eixo: Natureza,
   p: ParametrosReformaCusto,
   memoria: string[],
+  autoSemCredito = false,
 ): { creditos: CreditoComponente[]; override: boolean } {
   const industrial = eixo === 'fabricacao' // derivação local: 2a intocada; a negativa do servico vive no NÚCLEO
   const fracaoFica = Rate.fromScaled(RATE_UNIT - p.fracaoIcmsQueSai.scaled)
@@ -548,20 +768,41 @@ function creditosVelhosRemanescentes(
   memoria.push(
     `créditos velhos remanescentes no ano (A1/§4.5): ICMS ${icmsDestacado.toDecimalString()} × fração vigente ${rateStr(fracaoFica)} = ${icms.toDecimalString()}; PIS/COFINS ${p.pisCofinsIpiSaem ? 'extintos no ano → 0.00' : `vigentes = ${pis.toDecimalString()} + ${cofins.toDecimalString()}`}${industrial ? `; IPI ${p.pisCofinsIpiSaem ? 'zerado no ano (corte seco, LC 214) → 0.00' : `vigente = ${ipiDestacado.toDecimalString()}`}` : ''} — matriz §4.1 sobre o remanescente`,
   )
-  return creditosSistemaVelho(c, vendedor, eixo, { icms, pis, cofins, ipi, pisCofinsVigente: !p.pisCofinsIpiSaem }, memoria, 'remanescente')
+  return creditosSistemaVelho(c, vendedor, eixo, { icms, pis, cofins, ipi, pisCofinsVigente: !p.pisCofinsIpiSaem }, memoria, 'remanescente', autoSemCredito)
 }
 
-/** Elegibilidade do VENDEDOR ao crédito de IBS/CBS na compra (§4.2): 1 ou 0; override humano vence (BR-104). */
+/** Elegibilidade do VENDEDOR ao crédito de IBS/CBS na compra (§4.2), como FRAÇÃO 0..1 do IBS/CBS pago.
+ *  6h (D-6h-2/D-6h-3): fração da linha → override → automático; o regime do vendedor vence as duas decisões
+ *  humanas — o Simples por dentro não credita IBS/CBS nem com o "Sim" (o crédito fica no DAS, LC 214 art. 41). */
 function elegibilidadeReforma(c: Componente, vendedor: ContextoVendedor, simples: ContextoSimples | undefined): Elegibilidade {
-  if (c.creditavelReformaOverride === false) return { elegivel: false, override: true, regra: 'override humano: sem crédito na reforma (BR-104)' }
-  if (c.creditavelReformaOverride === true) return { elegivel: true, override: true, regra: 'override humano: crédito de IBS/CBS (BR-104)' }
+  const porDentro = vendedor.regime === 'SIMPLES' && simples?.modoReforma === 'por_dentro'
+  const d = decisaoDe(c.creditoIbsCbsFrac, c.creditavelReformaOverride)
+  if (d.modo === 'nada') return { elegivel: false, fracao: RATE_ZERO_C, override: true, regra: 'override humano: sem crédito na reforma (BR-104)' }
+  if (d.modo === 'fracao') {
+    if (porDentro) {
+      return {
+        elegivel: false, fracao: RATE_ZERO_C, override: true,
+        regra: '§4.2 vendedor SIMPLES por dentro: sem crédito de entrada (fica no DAS, LC 214 art. 41) — o regime não permite, nem por decisão humana (D-6h-3)',
+      }
+    }
+    if (d.origem === 'override') return { elegivel: true, fracao: d.fracao, override: true, regra: 'override humano: crédito de IBS/CBS (BR-104)' }
+    return {
+      elegivel: d.fracao.scaled > BigInt(0), fracao: d.fracao, override: true,
+      regra: `decisão humana (categoria): credita ${pctStr(d.fracao)} do IBS/CBS pago na compra (D-6h-2)`,
+    }
+  }
   if (vendedor.regime === 'SIMPLES' && simples) {
     if (simples.modoReforma === 'por_dentro') {
-      return { elegivel: false, override: false, regra: '§4.2 vendedor SIMPLES por dentro: sem crédito de entrada (fica no DAS, LC 214 art. 41)' }
+      return { elegivel: false, fracao: RATE_ZERO_C, override: false, regra: '§4.2 vendedor SIMPLES por dentro: sem crédito de entrada (fica no DAS, LC 214 art. 41)' }
     }
-    return { elegivel: true, override: false, regra: '§4.2 vendedor SIMPLES por fora: crédito cheio, como regular' }
+    return { elegivel: true, fracao: RATE_UM_C, override: false, regra: '§4.2 vendedor SIMPLES por fora: crédito cheio, como regular' }
   }
-  return { elegivel: true, override: false, regra: `§4.2 vendedor ${vendedor.regime} (regime regular na reforma): crédito cheio` }
+  return { elegivel: true, fracao: RATE_UM_C, override: false, regra: `§4.2 vendedor ${vendedor.regime} (regime regular na reforma): crédito cheio` }
+}
+
+/** O crédito de IBS/CBS = o valor legal (o pago na compra) × a fração elegível — UM arredondamento; integral = ele. */
+function aplicarFracao(valorLegal: Money, fracao: Rate): Money {
+  return fracao.scaled === RATE_UNIT ? valorLegal : valorLegal.applyRate(fracao)
 }
 
 /** Linha com IBS/CBS na reforma (§4.2/§4.4): base econômica desonerada, IBS/CBS por fora, crédito ×
@@ -575,14 +816,17 @@ function linhaComIbsCbs(
   memoria: string[],
   avisos: string[],
   comCreditosVelhos: boolean,
+  /** 6h: despesa/rateio — os créditos velhos sem decisão humana não creditam (ver creditosSistemaVelho) */
+  autoSemCredito = false,
 ): ComponenteCusto {
   const eleg = elegibilidadeReforma(c, vendedor, simples)
   const aliq = rateStr(p.aliqIbsCbs)
   // A1: créditos velhos remanescentes só nos tipos com crédito potencial HOJE (§4.1) e enquanto o sistema
   // velho existir no ano (2026–2032); em 2033 nada remanesce e o bloco nem roda. O eixo só importa p/ os
   // velhos — a elegibilidade de IBS/CBS (§4.2) é neutra a natureza (§14.2: zero mudança na reforma).
+  // 6h: despesa/rateio com decisão humana de crédito velho também (o mesmo crédito de HOJE, sobre o remanescente)
   const velhos = () => (comCreditosVelhos && !sistemaVelhoEncerrado(p)
-    ? creditosVelhosRemanescentes(c, vendedor, eixo, p, memoria)
+    ? creditosVelhosRemanescentes(c, vendedor, eixo, p, memoria, autoSemCredito)
     : { creditos: [] as CreditoComponente[], override: false })
 
   if (c.fornecedorRegime === 'SIMPLES_POR_DENTRO') {
@@ -590,12 +834,18 @@ function linhaComIbsCbs(
     const base = c.valorBruto
     memoria.push(`fornecedor SIMPLES por dentro: nada sai da base → base econômica = valor bruto ${base.toDecimalString()} (§4.4)`)
     memoria.push(`custo bruto = ${base.toDecimalString()} (IBS/CBS embutido no DAS do fornecedor, sem destaque por fora — §4.2)`)
+    if (c.reducaoIbsCbsFrac != null && c.reducaoIbsCbsFrac.scaled > BigInt(0)) {
+      // 6h: a redução da emenda é a do IBS/CBS POR FORA da compra — o fornecedor do Simples por dentro não o destaca
+      memoria.push(`redução ${pctStr(c.reducaoIbsCbsFrac)} da alíquota de IBS/CBS da compra não se aplica: o fornecedor do Simples por dentro não destaca IBS/CBS por fora (o crédito é a fração embutida)`)
+    }
     let credito = Money.zero()
     if (eleg.elegivel) {
       // UMA divisão exata: valorBruto × aliq × fração (escala 20) ÷ 1e20
-      credito = Money.fromMinor(divRound(base.minor * p.aliqIbsCbs.scaled * p.creditoSimplesPorDentroFrac.scaled, RATE_UNIT * RATE_UNIT))
+      const embutido = Money.fromMinor(divRound(base.minor * p.aliqIbsCbs.scaled * p.creditoSimplesPorDentroFrac.scaled, RATE_UNIT * RATE_UNIT))
+      // 6h: a fração da decisão humana incide sobre o crédito embutido (o valor legal desta compra)
+      credito = aplicarFracao(embutido, eleg.fracao)
       memoria.push(
-        `crédito IBSCBS = ${base.toDecimalString()} × ${aliq} × ${rateStr(p.creditoSimplesPorDentroFrac)} (fração embutida, §4.2) = ${credito.toDecimalString()} — ${eleg.regra}`,
+        `crédito IBSCBS = ${base.toDecimalString()} × ${aliq} × ${rateStr(p.creditoSimplesPorDentroFrac)} (fração embutida, §4.2)${eleg.fracao.scaled === RATE_UNIT ? '' : ` = ${embutido.toDecimalString()} × ${pctStr(eleg.fracao)}`} = ${credito.toDecimalString()} — ${eleg.regra}`,
       )
     } else {
       memoria.push(`crédito IBSCBS 0 — ${eleg.regra}`)
@@ -654,12 +904,23 @@ function linhaComIbsCbs(
       `base do IBS/CBS = ${base.toDecimalString()} − tributos velhos que ficam no preço no ano ${velhosQueFicam.toDecimalString()} (LC 214/2025, art. 12, § 2º, V) = ${baseIbsCbs.toDecimalString()}`,
     )
   }
-  const ibscbsCompra = baseIbsCbs.applyRate(p.aliqIbsCbs) // 1 arredondamento (IBS/CBS por fora)
+  // 6h (D-6h-2): redução da alíquota de IBS/CBS DA COMPRA (LC 214: 30%, 60%, alíquota zero) — base × alíquota ×
+  // (1 − redução), UMA divisão (escala 20). Sem redução, a conta da 6g (1 arredondamento, IBS/CBS por fora).
+  const reducao = c.reducaoIbsCbsFrac
+  const comReducao = reducao != null && reducao.scaled > BigInt(0)
+  const ibscbsCompra = comReducao
+    ? Money.fromMinor(divRound(baseIbsCbs.minor * p.aliqIbsCbs.scaled * (RATE_UNIT - reducao.scaled), RATE_UNIT * RATE_UNIT))
+    : baseIbsCbs.applyRate(p.aliqIbsCbs)
   const custoBruto = base.add(ibscbsCompra)
-  memoria.push(`IBS/CBS por fora = ${baseIbsCbs.toDecimalString()} × ${aliq} (alíquota do ano ${p.ano}, injetada) = ${ibscbsCompra.toDecimalString()}`)
+  memoria.push(comReducao
+    ? `IBS/CBS por fora = ${baseIbsCbs.toDecimalString()} × ${aliq} (alíquota do ano ${p.ano}, injetada) × (1 − redução ${pctStr(reducao)} da alíquota da compra, LC 214/2025) = ${ibscbsCompra.toDecimalString()}`
+    : `IBS/CBS por fora = ${baseIbsCbs.toDecimalString()} × ${aliq} (alíquota do ano ${p.ano}, injetada) = ${ibscbsCompra.toDecimalString()}`)
   memoria.push(`custo bruto = base ${base.toDecimalString()} + IBS/CBS ${ibscbsCompra.toDecimalString()} = ${custoBruto.toDecimalString()}`)
-  const credito = eleg.elegivel ? ibscbsCompra : Money.zero()
-  memoria.push(`crédito IBSCBS ${credito.toDecimalString()} — ${eleg.regra}`)
+  // crédito = o IBS/CBS pago na compra × a fração elegível (1 = cheio; a da categoria; 0 = nada)
+  const credito = eleg.elegivel ? aplicarFracao(ibscbsCompra, eleg.fracao) : Money.zero()
+  memoria.push(eleg.elegivel && eleg.fracao.scaled !== RATE_UNIT
+    ? `crédito IBSCBS ${ibscbsCompra.toDecimalString()} × ${pctStr(eleg.fracao)} = ${credito.toDecimalString()} — ${eleg.regra}`
+    : `crédito IBSCBS ${credito.toDecimalString()} — ${eleg.regra}`)
   const creditos = montarCreditos([['IBSCBS', credito, eleg.regra]])
   const velho = velhos()
   return fecharLinha(c, custoBruto, base, [...creditos, ...velho.creditos], eleg.override || velho.override, memoria, avisos)
@@ -676,23 +937,40 @@ function linhaReforma(
   if (c.tipo === 'tributo_nao_reformado') return linhaNaoReformado(c)
 
   const memoria = [`valor bruto ${c.valorBruto.toDecimalString()} (compra de hoje)`]
-  const overrideIgnorado = c.creditavelReformaOverride === true ? ' — override de crédito ignorado' : ''
+  const overrideIgnorado = c.creditavelReformaOverride === true || c.creditoIbsCbsFrac != null
+    ? ' — override de crédito ignorado'
+    : ''
 
   switch (c.tipo) {
     case 'mao_de_obra':
       memoria.push(`BR-101 mão de obra: sem crédito, sem IBS/CBS (folha não é operação — LC 214)${overrideIgnorado}`)
       return linhaIntegral(c, c.valorBruto, memoria)
     case 'rateio_indireto':
-      memoria.push(`rateio indireto: integral, sem IBS/CBS destacado (§4.2)${overrideIgnorado}`)
-      return linhaIntegral(c, c.valorBruto, memoria)
-    case 'despesa_direta':
-      if (!c.comIbsCbs) {
-        memoria.push(`despesa direta sem IBS/CBS destacado: integral, sem crédito (§4.2)${overrideIgnorado}`)
+    case 'despesa_direta': {
+      // 6h (D-6h-3): a decisão humana de crédito de IBS/CBS (fração > 0 ou "Sim") faz a linha carregar IBS/CBS
+      // por fora, como a despesa marcada "com IBS/CBS"; a de crédito VELHO (fração de ICMS ou PIS/COFINS, ou
+      // "Sim" de hoje) traz os créditos velhos remanescentes do ano — o mesmo crédito de HOJE, e 2026 ≡ HOJE
+      const comIbs = (c.tipo === 'despesa_direta' && c.comIbsCbs) || decisaoCreditaIbsCbs(c)
+      const comVelhos = temDecisaoVelha(c)
+      if (!comIbs && !comVelhos) {
+        memoria.push(c.tipo === 'rateio_indireto'
+          ? 'rateio indireto: integral, sem IBS/CBS destacado (§4.2)'
+          : 'despesa direta sem IBS/CBS destacado: integral, sem crédito (§4.2)')
         return linhaIntegral(c, c.valorBruto, memoria)
       }
-      memoria.push('despesa direta COM IBS/CBS destacado: creditável na reforma (§4.2)')
-      // sem créditos velhos: despesa direta não credita HOJE (§4.1) — A1 só vale p/ crédito potencial
-      return linhaComIbsCbs(c, vendedor, simples, eixo, p, memoria, avisos, false)
+      if (!comIbs) {
+        memoria.push(`${c.tipo === 'rateio_indireto' ? 'rateio indireto' : 'despesa direta'} sem IBS/CBS destacado: integral; créditos velhos pela decisão humana (D-6h-3)`)
+        const velho = sistemaVelhoEncerrado(p)
+          ? { creditos: [] as CreditoComponente[], override: false }
+          : creditosVelhosRemanescentes(c, vendedor, eixo, p, memoria, true)
+        return fecharLinha(c, c.valorBruto, undefined, velho.creditos, velho.override, memoria, avisos)
+      }
+      memoria.push(c.tipo === 'despesa_direta' && c.comIbsCbs
+        ? 'despesa direta COM IBS/CBS destacado: creditável na reforma (§4.2)'
+        : `${c.tipo === 'rateio_indireto' ? 'rateio indireto' : 'despesa direta'} com decisão humana de crédito de IBS/CBS: tratada com IBS/CBS destacado (D-6h-3)`)
+      // créditos velhos só com decisão humana: despesa/rateio não credita HOJE pela matriz (§4.1)
+      return linhaComIbsCbs(c, vendedor, simples, eixo, p, memoria, avisos, comVelhos, true)
+    }
     default:
       // mercadoria_revenda | insumo | servico_tomado (TIPOS_COM_CREDITO_POTENCIAL) — com créditos velhos (A1)
       return linhaComIbsCbs(c, vendedor, simples, eixo, p, memoria, avisos, true)

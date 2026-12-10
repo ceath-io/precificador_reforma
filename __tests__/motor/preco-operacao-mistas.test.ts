@@ -827,7 +827,9 @@ describe('AC-404 — 2033 neutro: repartido ≡ achatado AO CENTAVO; crédito do
     expect(ach.comprador.creditoComprador.toDecimalString()).toBe(ach.preco.totalTributosPorFora.toDecimalString())
     expect(rep.comprador.creditoComprador.toDecimalString()).toBe('4892.32') // 3.267,70 + 1.624,62 (2 parcelas)
     expect(ach.comprador.creditoComprador.toDecimalString()).toBe('4892.31') // 3.267,69 + 1.624,62 (1 rodada)
-    expect(rep.preco.totalNota.toDecimalString()).toBe('23353.85')
+    // 6h (D-6h-4/CALC-7): o total de cada item é o preço + os tributos por fora arredondados, e o consolidado é a
+    // Σ dos itens — 18.461,54 + 4.892,32 = 23.353,86 (a divisão própria por item dava 23.353,85)
+    expect(rep.preco.totalNota.toDecimalString()).toBe('23353.86')
   })
 })
 

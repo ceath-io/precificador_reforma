@@ -204,7 +204,7 @@ describe('2a — adapter aceita tipoSugerido (assinatura; comportamento no s-pre
 })
 
 describe('2a — engine e estilo', () => {
-  it("ENGINE_VERSION seguiu em frente (6g bumpou p/ 'preco-operacao-6g' — o guard 2a quebrou de propósito)", () => {
+  it("ENGINE_VERSION seguiu em frente (6h bumpou p/ 'preco-operacao-6h' — o guard 2a quebrou de propósito)", () => {
     // A S4 pôs `enquadramento_misto` no registro do caso do input_hash: o hash mudou para TODO caso,
     // inclusive os de indústria PURA da 2a. O bump é o que mantém os snapshots velhos distinguíveis
     // dos novos — por isso o guard acompanha o valor novo em vez de congelar o antigo.
@@ -214,7 +214,8 @@ describe('2a — engine e estilo', () => {
     // 6d (§22.4): aqui o gatilho voltou a ser o ANTIGO — o `pis_cofins_regime` entrou no input_hash,
     // então o hash mudou para todo caso, inclusive os de indústria pura desta fatia.
     // 6f/6g (CEATH): o número muda com a mesma entrada (bases legais; crédito do Real, ISS e ICMS-ST).
-    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6g')
+    // 6h (CEATH): emenda da revisão adversarial — regime da venda, crédito por tributo e o total da nota = soma.
+    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6h')
   })
   // Port: a regra "cantos retos" era do design system de origem. A equivalente no design system InovaSala é
   // usar SÓ os tokens de estado (alerta/selo/--warn-*/--err-*), nunca a paleta crua do Tailwind — é o
