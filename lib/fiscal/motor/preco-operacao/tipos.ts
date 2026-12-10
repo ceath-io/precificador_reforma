@@ -29,6 +29,21 @@ export type TipoComponente =
 export type OrigemComponente = 'nfe' | 'manual'
 export type FornecedorRegime = 'REGULAR' | 'SIMPLES_POR_DENTRO' | 'SIMPLES_POR_FORA'
 export type RegimeItem = 'normal' | 'st' | 'monofasico' | 'isento'
+/**
+ * 6h (D-6h-1): o regime da VENDA, campo próprio do caso (e de cada item do orçamento). O regime das COMPRAS
+ * (`Componente.regimeItem`) só governa o crédito da compra, nunca a saída. Mesmos valores do regime do item,
+ * com a semântica da lei por eixo:
+ *   revenda    — st = substituído (ICMS da saída 0; no Simples a parcela de ICMS sai do DAS); monofasico =
+ *                revenda a alíquota zero (PIS/COFINS 0; no Simples as parcelas saem do DAS); isento = ICMS da
+ *                saída 0 (sem estorno: a emenda o prevê só na fabricação).
+ *   fabricacao — st = SUBSTITUTO (ICMS próprio + ICMS-ST retido por fora, LC 87 arts. 6º e 8º);
+ *                monofasico = FABRICANTE (PIS/COFINS pelas alíquotas concentradas, Lei 10.147/2000 e afins);
+ *                isento = ICMS da saída 0 e estorno do crédito de ICMS das compras (LC 87 art. 21 I).
+ *   servico    — só `normal` (receita de prestação não é ST nem monofásica): outro valor → aviso, tratado normal.
+ * AUSENTE = legado (o regime prevalente das linhas de compra decide a saída, como na 6g). O hub sempre o manda
+ * (coluna NOT NULL, padrão 'normal'): lá as linhas de compra nunca decidem a saída.
+ */
+export type RegimeSaida = RegimeItem
 export type ClienteTipo = 'b2b' | 'b2c'
 export type ClienteRegime = 'REGULAR' | 'SIMPLES'
 export type Objetivo = 'keep_margin_percent' | 'keep_price' | 'keep_unit_profit'
@@ -76,9 +91,26 @@ export interface Componente {
    *  AUSENTE = comum a todas as naturezas do caso (default seguro: nunca atribui o custo a uma só).
    *  Em caso PURO é ignorado (só existe uma natureza) — as fatias 1a/2a/3a seguem idênticas. */
   naturezaDestino?: Natureza[]
-  /** NULL/undefined = deriva pela matriz (§4); true/false = decisão humana (BR-104) */
+  /** NULL/undefined = deriva pela matriz (§4); true/false = decisão humana (BR-104).
+   *  6h (D-6h-3): `true` = crédito INTEGRAL do que o REGIME DO VENDEDOR permite (nunca além dele); `false` =
+   *  nada. Vale para qualquer tipo, inclusive despesa direta e rateio; mão de obra e tributo não reformado
+   *  nunca creditam. O `hoje` governa ICMS, PIS/COFINS e IPI; o `reforma`, o IBS/CBS. */
   creditavelHojeOverride?: boolean | null
   creditavelReformaOverride?: boolean | null
+  /**
+   * 6h (D-6h-2): o crédito POR TRIBUTO, copiado da categoria de despesa do escritório (Spec 004, C1). Fração
+   * 0..1 do VALOR LEGAL do crédito (0 = não credita, 1 = integral, 0,4 = 40%). AUSENTE/NULL = segue o
+   * override e, sem ele, a matriz automática. Precedência em cada tributo: fração → override → automático;
+   * o regime do vendedor vence as duas decisões humanas (Simples nada; Presumido e Real cumulativo só ICMS).
+   * Valor legal: ICMS = o destacado (também o que resta de 2027 a 2032); PIS/COFINS = pela base legal do Real
+   * (valor − ICMS − ICMS-ST − IPI creditado) × alíquotas REAL-LEI-9430; IBS/CBS = o pago na compra.
+   */
+  creditoIcmsFrac?: Rate | null
+  creditoPisCofinsFrac?: Rate | null
+  creditoIbsCbsFrac?: Rate | null
+  /** 6h (D-6h-2): redução da alíquota de IBS/CBS DA COMPRA (LC 214: 0,3 / 0,6 / 1 = alíquota zero). AUSENTE/0 =
+   *  alíquota cheia. O IBS/CBS por fora da compra é base × alíquota do ano × (1 − redução); o crédito parte dele. */
+  reducaoIbsCbsFrac?: Rate | null
 }
 
 // ─── Contexto do vendedor e parâmetros ────────────────────────────────────────────────────────────
@@ -120,6 +152,13 @@ export interface ContextoVendedor {
    * (credita os destacados), mantido só para chamador que não injeta; a produção sempre injeta.
    */
   aliquotasCreditoPisCofins?: { pis: Rate; cofins: Rate }
+  /**
+   * 6h (D-6h-1): a SAÍDA do industrial é isenta de ICMS pelo regime da venda do caso (`regimeDaSaida = 'isento'`
+   * na fabricação) — o crédito de ICMS das compras é ESTORNADO (LC 87 art. 21 I): 0 em toda linha, com memória,
+   * mesmo sob decisão humana (o regime vence o "Sim"). Injetado pelo orquestrador; ausente = sem estorno (legado
+   * e revenda isenta, que a emenda não estorna).
+   */
+  estornaCreditoIcms?: boolean
 }
 
 export interface MatrizComercial {
@@ -296,6 +335,12 @@ export interface Parcela {
   simplesAnexo?: AnexoSimples
   /** subitem da lista da LC 116 informado pelo usuário — vai VERBATIM p/ a memória (defesa do enquadramento) */
   lc116Subitem?: string
+  /** 6h (D-6h-1): o regime da venda DESTE item e os seus parâmetros — AUSENTE = herda o do caso (`casoDaParcela`) */
+  regimeDaSaida?: RegimeSaida
+  mvaSt?: Rate
+  icmsInternoDestino?: Rate
+  pisMonofasico?: Rate
+  cofinsMonofasico?: Rate
 }
 
 export interface CasoPrecificacao {
@@ -333,6 +378,17 @@ export interface CasoPrecificacao {
   /** 6g: opção do caso "tirar o ICMS-ST da base do PIS/COFINS" (STJ, Tema 1.125), só Presumido/Real com item ST.
    *  AUSENTE ou false = desligada. O montante tirado é o ICMS-ST destacado nas compras das linhas ST. */
   pisCofinsSemIcmsSt?: boolean
+  /** 6h (D-6h-1): o regime da VENDA (ver `RegimeSaida`). AUSENTE = legado 6g: o regime prevalente das linhas de
+   *  compra decide a saída. Presente, as linhas de compra nunca decidem a saída. */
+  regimeDaSaida?: RegimeSaida
+  /** 6h: MVA do ICMS-ST (fração: 0,40 = 40%) — só fabricação + `st` (o substituto calcula o ST). */
+  mvaSt?: Rate
+  /** 6h: alíquota interna do ICMS no destino (fração) — só fabricação + `st`. */
+  icmsInternoDestino?: Rate
+  /** 6h: alíquotas CONCENTRADAS do PIS e da COFINS do fabricante monofásico (fração) — só fabricação +
+   *  `monofasico`, fora do Simples. Sem as duas, o cálculo é recusado (MONOFASICO_SEM_ALIQUOTA). */
+  pisMonofasico?: Rate
+  cofinsMonofasico?: Rate
 }
 
 /** Alíquotas IBS/CBS de um ano, lidas da Calculadora (ibscbs.ts). `total` = soma exata em scaled. */

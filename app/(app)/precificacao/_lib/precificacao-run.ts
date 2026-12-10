@@ -17,7 +17,7 @@ import { aliquotasSimplesPrecificacao } from '@/lib/fiscal/motor/preco-operacao/
 import { ehColunaErro } from '@/lib/fiscal/motor/preco-operacao/tipos'
 import type {
   AliquotasIbsCbs, CasoPrecificacao, ColunaAno, ColunaResultado, Componente, Natureza, Parcela,
-  ProvedoresColunas, RegimeVendedor, ResultadoColunas, TributosDestacados,
+  ProvedoresColunas, RegimeSaida, RegimeVendedor, ResultadoColunas, TributosDestacados,
 } from '@/lib/fiscal/motor/preco-operacao/tipos'
 import type { PassoMemoria, ComponenteTributo } from '@/lib/fiscal/motor/preco-engine'
 import { carregarSetsPreco, codigoCatalogoComercio, codigoCatalogoIndustria, codigoCatalogoServico } from '@/lib/fiscal/fontes/preco-catalogo'
@@ -101,6 +101,21 @@ function rateDeNumeric(v: NumericDb): Rate {
   // number → toFixed(10) evita '1e-7' (Rate.fromFractionString rejeita notação científica)
   return Rate.fromFractionString(typeof v === 'number' ? v.toFixed(10) : v)
 }
+/** 6h: numeric opcional → Rate; NULL/ausente vira AUSENTE (nunca 0 — ausência ≠ zero). */
+function rateOpcional(v: NumericDb | null | undefined): Rate | undefined {
+  return v == null ? undefined : rateDeNumeric(v)
+}
+
+const REGIMES_DA_SAIDA: readonly RegimeSaida[] = ['normal', 'st', 'monofasico', 'isento']
+/** 6h (D-6h-1): o regime da venda da linha do banco. NULL/ausente = AUSENTE (o comportamento da 6g no caso;
+ *  "herda do caso" no item). Valor fora do enum falha ALTO — calcular com um regime inventado seria pior. */
+function regimeDaSaidaDe(v: string | null | undefined, onde: string): RegimeSaida | undefined {
+  if (v == null) return undefined
+  if (!(REGIMES_DA_SAIDA as readonly string[]).includes(v)) {
+    throw new Error(`${onde}: regime_da_saida "${v}" desconhecido (normal | st | monofasico | isento)`)
+  }
+  return v as RegimeSaida
+}
 
 // ── Fronteira humana (strings pt-BR) → Money/Rate → strings decimais p/ a RPC ────────────────────
 /** '5' ou '2,5' (percentual humano) → Rate (fração). Lança ValorInvalido em lixo. */
@@ -182,6 +197,14 @@ export function mapearCasoParaMotor(row: CasoRow): CasoPrecificacao {
     // `false` explícito; ICMS-ST fora da base só com `true` explícito (NULL = coluna antes da migração)
     issDaCompra: row.iss_da_compra !== false,
     pisCofinsSemIcmsSt: row.pis_cofins_sem_icms_st === true,
+    // 6h (D-6h-1): o regime da VENDA e os seus parâmetros. NULL vira AUSENTE, e ausente é o comportamento da 6g
+    // (o prevalente das compras decide a saída) — o padrão NÃO é aplicado aqui: 'normal' explícito e ausente
+    // calculam diferente numa revenda cujas compras são ST, e o motor precisa saber qual dos dois veio.
+    regimeDaSaida: regimeDaSaidaDe(row.regime_da_saida, `caso ${row.id}`),
+    mvaSt: rateOpcional(row.mva_st_rate),
+    icmsInternoDestino: rateOpcional(row.icms_interno_destino_rate),
+    pisMonofasico: rateOpcional(row.pis_monofasico_rate),
+    cofinsMonofasico: rateOpcional(row.cofins_monofasico_rate),
   }
 }
 
@@ -208,6 +231,12 @@ export function mapearParcelas(rows: ParcelaRow[]): Parcela[] {
     // anexo NULL = anexo do caso — essa herança quem faz é o motor (casoDaParcela)
     simplesAnexo: r.simples_anexo ?? undefined,
     lc116Subitem: r.lc116_subitem ?? undefined,
+    // 6h (D-6h-1): NULL = herda do caso, campo a campo — a herança também mora no motor (casoDaParcela)
+    regimeDaSaida: regimeDaSaidaDe(r.regime_da_saida, `item ${r.ordem} do orçamento`),
+    mvaSt: rateOpcional(r.mva_st_rate),
+    icmsInternoDestino: rateOpcional(r.icms_interno_destino_rate),
+    pisMonofasico: rateOpcional(r.pis_monofasico_rate),
+    cofinsMonofasico: rateOpcional(r.cofins_monofasico_rate),
   }))
 }
 
@@ -264,6 +293,12 @@ export function mapearComponentes(rows: ComponenteRow[]): Componente[] {
     aliquotaNoPreco: r.aliquota_rate == null ? undefined : rateDeNumeric(r.aliquota_rate),
     creditavelHojeOverride: r.creditavel_hoje_override,
     creditavelReformaOverride: r.creditavel_reforma_override,
+    // 6h (D-6h-2): o crédito por tributo e a redução de IBS/CBS da compra. NULL vira AUSENTE = automático (o
+    // override e, sem ele, a matriz da 6g); 0 é decisão ("não credita" / "alíquota cheia") e atravessa como 0.
+    creditoIcmsFrac: rateOpcional(r.credito_icms_frac),
+    creditoPisCofinsFrac: rateOpcional(r.credito_pis_cofins_frac),
+    creditoIbsCbsFrac: rateOpcional(r.credito_ibscbs_frac),
+    reducaoIbsCbsFrac: rateOpcional(r.reducao_ibscbs_frac),
   }))
 }
 
@@ -432,6 +467,15 @@ export function inputHashDoCaso(caso: CasoRow, componentes: ComponenteRow[]): st
     // da S2/S3/S4: o hash muda para TODOS os casos, e o bump do motor já os invalidaria.
     pis_cofins_regime: caso.pis_cofins_regime ?? null,
     anos_ref: caso.anos_ref.map((a) => String(a)),
+    // 6h (D-6h-1): o regime da venda e os seus parâmetros mudam o preço — mas cada chave só ENTRA no registro
+    // quando vem preenchida: caso sem elas (todo caso desta origem, cujo banco não tem as colunas) mantém o hash
+    ...chavesPreenchidas6h({
+      regime_da_saida: caso.regime_da_saida,
+      mva_st_rate: fracaoHash(caso.mva_st_rate),
+      icms_interno_destino_rate: fracaoHash(caso.icms_interno_destino_rate),
+      pis_monofasico_rate: fracaoHash(caso.pis_monofasico_rate),
+      cofins_monofasico_rate: fracaoHash(caso.cofins_monofasico_rate),
+    }),
   }
   const registrosComponentes = componentes.map((c): Record<string, unknown> => {
     const trib = tributosDeJson(c.tributos_json)
@@ -450,6 +494,13 @@ export function inputHashDoCaso(caso: CasoRow, componentes: ComponenteRow[]): st
       com_ibscbs: String(c.com_ibscbs),
       creditavel_hoje_override: c.creditavel_hoje_override == null ? null : String(c.creditavel_hoje_override),
       creditavel_reforma_override: c.creditavel_reforma_override == null ? null : String(c.creditavel_reforma_override),
+      // 6h (D-6h-2): o crédito por tributo e a redução de IBS/CBS — só quando preenchidos (mesma regra do caso)
+      ...chavesPreenchidas6h({
+        credito_icms_frac: fracaoHash(c.credito_icms_frac),
+        credito_pis_cofins_frac: fracaoHash(c.credito_pis_cofins_frac),
+        credito_ibscbs_frac: fracaoHash(c.credito_ibscbs_frac),
+        reducao_ibscbs_frac: fracaoHash(c.reducao_ibscbs_frac),
+      }),
     }
   })
   // S4: a REPARTIÇÃO é entrada de cálculo (mudar quanto vai em cada item muda o preço de cada base) —
@@ -468,8 +519,24 @@ export function inputHashDoCaso(caso: CasoRow, componentes: ComponenteRow[]): st
     is_rate: fracaoHash(p.is_rate),
     simples_anexo: p.simples_anexo,
     lc116_subitem: p.lc116_subitem,
+    // 6h: o regime da venda do ITEM — só quando preenchido (NULL = herda do caso, que já está no hash)
+    ...chavesPreenchidas6h({
+      regime_da_saida: p.regime_da_saida,
+      mva_st_rate: fracaoHash(p.mva_st_rate),
+      icms_interno_destino_rate: fracaoHash(p.icms_interno_destino_rate),
+      pis_monofasico_rate: fracaoHash(p.pis_monofasico_rate),
+      cofins_monofasico_rate: fracaoHash(p.cofins_monofasico_rate),
+    }),
   }))
   return canonicalInputHash([registroCaso, ...registrosComponentes, ...registrosParcelas])
+}
+
+/** 6h: as chaves novas que vieram PREENCHIDAS. A chave ausente não pode entrar nem como null — o hash canônico
+ *  serializa `null` e mudaria o hash de todo caso antigo, que é justamente o que esta regra evita. */
+function chavesPreenchidas6h(chaves: Record<string, string | null | undefined>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(chaves)) if (v != null) out[k] = v
+  return out
 }
 
 // ── Input validado (zod) → payload das RPCs (chaves = NOMES DAS COLUNAS; valores string decimal) ──
@@ -606,8 +673,16 @@ function pctDeFracaoString(s: string): string {
 function passoDTO(p: PassoMemoria): PassoMemoriaDTO {
   return { rotulo: p.rotulo, valor: p.valor }
 }
-function tributoDTO(t: ComponenteTributo): TributoPrecoDTO {
-  return { codigo: t.codigo, aliquotaPct: ratePct(t.aliquota), valor: t.valor.toDecimalString() }
+/** 6h (CALC-10): a base viaja SÓ quando difere do preço econômico — é quando "alíquota × preço" não chega ao valor
+ *  (PIS/COFINS sem o ICMS, IBS/CBS sem os tributos velhos, ICMS com o IPI, ICMS-ST do substituto). Base igual ao
+ *  preço fica de fora: o DTO dos casos sem base reduzida sai idêntico ao de antes. */
+function tributoDTO(t: ComponenteTributo, precoEconomico: Money): TributoPrecoDTO {
+  return {
+    codigo: t.codigo,
+    aliquotaPct: ratePct(t.aliquota),
+    valor: t.valor.toDecimalString(),
+    ...(t.base.eq(precoEconomico) ? {} : { base: t.base.toDecimalString() }),
+  }
 }
 
 function colunaResultadoParaDTO(c: ColunaResultado): ColunaDTO {
@@ -636,8 +711,8 @@ function colunaResultadoParaDTO(c: ColunaResultado): ColunaDTO {
     },
     preco: {
       precoEconomico: c.preco.precoEconomico.toDecimalString(),
-      tributosNoPreco: c.preco.tributosNoPreco.map(tributoDTO),
-      tributosPorFora: c.preco.tributosPorFora.map(tributoDTO),
+      tributosNoPreco: c.preco.tributosNoPreco.map((t) => tributoDTO(t, c.preco.precoEconomico)),
+      tributosPorFora: c.preco.tributosPorFora.map((t) => tributoDTO(t, c.preco.precoEconomico)),
       totalTributosNoPreco: c.preco.totalTributosNoPreco.toDecimalString(),
       totalTributosPorFora: c.preco.totalTributosPorFora.toDecimalString(),
       totalNota: c.preco.totalNota.toDecimalString(),

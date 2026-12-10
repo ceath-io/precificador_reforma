@@ -235,12 +235,15 @@ describe('AC-109 — override humano vence a derivação (BR-104) e aparece em a
     expect(res.componentes[0].memoria.join(' | ')).toContain('BR-104')
     expect(res.avisos.some((a) => a.includes('override') && a.includes('Mercadoria AC-101'))).toBe(true)
   })
-  it('HOJE, Simples com creditavelHojeOverride=true → credita ICMS+PIS+COFINS destacados (nunca IPI) → 727,50', () => {
+  it('HOJE, Simples com creditavelHojeOverride=true → nada: o regime do vendedor vence o "Sim" (D-6h-3) → 1.000,00', () => {
+    // 6h (D-6h-3, CALC-4): o "Sim" força só o que o regime do vendedor permite — e o optante do Simples não credita
+    // nada na compra (LC 123 art. 23 caput). Na 6g o "Sim" dava ICMS + PIS + COFINS (272,50) que não existem.
     const res = custoLiquidoHoje([comp({ creditavelHojeOverride: true, tributos: { ...COMPRA_AC101.tributos, ipi: m('50.00') } })], simples('por_dentro'))
-    expect(res.creditosTotal.toDecimalString()).toBe('272.50')
-    expect(res.custoLiquido.toDecimalString()).toBe('727.50')
-    expect(res.componentes[0].override).toBe(true)
-    expect(res.componentes[0].creditos.map((k) => k.tributo)).toEqual(['ICMS', 'PIS', 'COFINS'])
+    expect(res.creditosTotal.toDecimalString()).toBe('0.00')
+    expect(res.custoLiquido.toDecimalString()).toBe('1000.00')
+    expect(res.componentes[0].override).toBe(true) // a decisão humana foi informada (e vai no aviso), mas não pôde valer
+    expect(res.componentes[0].creditos).toEqual([])
+    expect(res.componentes[0].memoria.join(' | ')).toContain('o regime não permite')
   })
   it('REFORMA, Presumido com creditavelReformaOverride=false → crédito 0, líquido 920,29, override=true', () => {
     const res = custoLiquidoReforma([comp({ creditavelReformaOverride: false })], PRESUMIDO, P2033)
@@ -248,12 +251,14 @@ describe('AC-109 — override humano vence a derivação (BR-104) e aparece em a
     expect(res.componentes[0].override).toBe(true)
     expect(res.avisos.some((a) => a.includes('override de crédito (reforma)'))).toBe(true)
   })
-  it('REFORMA, Simples por dentro com creditavelReformaOverride=true → crédito 192,79, líquido 727,50', () => {
+  it('REFORMA, Simples por dentro com creditavelReformaOverride=true → crédito 0, líquido 920,29 (o regime vence o "Sim")', () => {
+    // 6h (D-6h-3): o Simples por dentro não credita IBS/CBS na compra — o crédito fica no DAS (LC 214 art. 41) —, e
+    // a decisão humana não muda isso. Na 6g o "Sim" creditava os 192,79.
     const res = custoLiquidoReforma([comp({ creditavelReformaOverride: true })], simples('por_dentro'), P2033)
-    expect(res.creditosTotal.toDecimalString()).toBe('192.79')
-    expect(res.custoLiquido.toDecimalString()).toBe('727.50')
+    expect(res.creditosTotal.toDecimalString()).toBe('0.00')
+    expect(res.custoLiquido.toDecimalString()).toBe('920.29') // 727,50 de base + 192,79 de IBS/CBS pago e não creditado
     expect(res.componentes[0].override).toBe(true)
-    expect(res.componentes[0].creditos[0].regra).toContain('BR-104')
+    expect(res.componentes[0].memoria.join(' | ')).toContain('o regime não permite')
   })
   it('override null/undefined = deriva pela matriz (sem flag)', () => {
     const res = custoLiquidoHoje([comp({ creditavelHojeOverride: null })], PRESUMIDO)
@@ -932,13 +937,17 @@ describe('6g — crédito de PIS/COFINS do Real pela base legal', () => {
     expect(forcado.custoLiquido.toDecimalString()).toBe('744.15')
   })
 
-  it('"Sim" forçado em compra vedada (monofásico) credita o destacado, como antes da 6g — não 9,25% pela base', () => {
+  it('6h: o "Sim" vence a matriz do item — a compra monofásica com "Sim" credita pela base legal (D-6h-3)', () => {
+    // Na 6g o "Sim" numa compra vedada (monofásico; PIS e COFINS informados zero) forçava o DESTACADO (zero). Pela
+    // D-6h-3 a decisão humana vence a matriz do item (tipo, regime do item, fornecedor) e vale o VALOR LEGAL — pela
+    // base: (1.100 − ICMS 180) × 1,65% = 15,18 e × 7,6% = 69,92. Só o regime do vendedor limita (aqui, Real não
+    // cumulativo, que credita PIS/COFINS). Sem o "Sim", a matriz segue negando (teste acima).
     const res = custoLiquidoHoje([comp({
       regimeItem: 'monofasico', valorBruto: m('1100.00'),
       tributos: { icms: m('180.00'), pis: m('0.00'), cofins: m('0.00') }, creditavelHojeOverride: true,
     })], REAL_6G)
-    expect(pisCofins(res)).toEqual(['0.00', '0.00'])
-    expect(res.custoLiquido.toDecimalString()).toBe('920.00')
+    expect(pisCofins(res)).toEqual(['15.18', '69.92'])
+    expect(res.custoLiquido.toDecimalString()).toBe('834.90') // 1.100 − 180 − 15,18 − 69,92
   })
 
   it('2026 ≡ HOJE (o crédito pela base vale enquanto o PIS/COFINS existe); 2027 em diante não há o que creditar', () => {

@@ -10,13 +10,13 @@
 // Enums espelham os CHECKs da 0322 = motor/preco-operacao/tipos.ts (contrato).
 import type {
   ClienteRegime, ClienteTipo, EnquadramentoMisto, FornecedorRegime, Lado, Natureza, Objetivo,
-  OrigemComponente, RegimeItem, RegimeVendedor, SimplesModoReforma, TipoComponente,
+  OrigemComponente, RegimeItem, RegimeSaida, RegimeVendedor, SimplesModoReforma, TipoComponente,
 } from '@/lib/fiscal/motor/preco-operacao/tipos'
 import type { EstadoSnapshot } from './export-estado'
 
 export type {
   ClienteRegime, ClienteTipo, EnquadramentoMisto, FornecedorRegime, Lado, Natureza, Objetivo,
-  OrigemComponente, RegimeItem, RegimeVendedor, SimplesModoReforma, TipoComponente,
+  OrigemComponente, RegimeItem, RegimeSaida, RegimeVendedor, SimplesModoReforma, TipoComponente,
 }
 
 /** Status do caso (CHECK da 0322; hoje só existe no SQL — espelhado aqui p/ a UI). */
@@ -143,6 +143,16 @@ export interface CasoRow {
   /** 6g: tirar o ICMS-ST da compra da base do PIS/COFINS da venda (STJ Tema 1.125). DESLIGADA por padrão:
    *  ausente/NULL = false. */
   pis_cofins_sem_icms_st?: boolean | null
+  /** 6h (D-6h-1): o regime da VENDA. Ausente/NULL = legado 6g (o prevalente das compras decide a saída). O hub
+   *  sempre o manda (coluna NOT NULL, padrão 'normal'); o banco desta origem não tem a coluna. */
+  regime_da_saida?: RegimeSaida | null
+  /** 6h: MVA do ICMS-ST (fração: 0,40 = 40%) — fabricação + `st`. NULL = não informada. */
+  mva_st_rate?: NumericDb | null
+  /** 6h: alíquota interna do ICMS no destino (fração) — fabricação + `st`. */
+  icms_interno_destino_rate?: NumericDb | null
+  /** 6h: alíquotas concentradas do fabricante monofásico (fração) — fabricação + `monofasico`, fora do Simples. */
+  pis_monofasico_rate?: NumericDb | null
+  cofins_monofasico_rate?: NumericDb | null
   /** S4 (§15.3): os ITENS DO ORÇAMENTO do caso, já ordenados por `ordem`. NÃO é uma coluna: é
    *  composto NA BORDA (carregarCaso/getCasoDetalhe) e viaja DENTRO da CasoRow porque a parcela é
    *  parte do caso — assim o input_hash e o row→motor recebem a repartição sem que o chamador
@@ -177,6 +187,13 @@ export interface ComponenteRow {
   origem_ref_json: unknown
   creditavel_hoje_override: boolean | null
   creditavel_reforma_override: boolean | null
+  /** 6h (D-6h-2): o crédito de cada tributo, fração 0..1 do valor legal (cópia da categoria de despesa — Spec 004,
+   *  C1). NULL = automático (o override e, sem ele, a matriz). Opcionais: o banco desta origem não tem as colunas. */
+  credito_icms_frac?: NumericDb | null
+  credito_pis_cofins_frac?: NumericDb | null
+  credito_ibscbs_frac?: NumericDb | null
+  /** 6h (D-6h-2): redução da alíquota de IBS/CBS DA COMPRA (LC 214: 0,3 / 0,6 / 1). NULL/0 = alíquota cheia. */
+  reducao_ibscbs_frac?: NumericDb | null
   override_by: string | null
   override_at: string | null
   observacao: string | null
@@ -212,6 +229,13 @@ export interface ParcelaRow {
   simples_anexo: SimplesAnexo | null
   /** subitem da lista da LC 116 informado pelo usuário — vai verbatim p/ a memória (defesa do enquadramento) */
   lc116_subitem: string | null
+  /** 6h (D-6h-1): o regime da venda DESTE item e os seus parâmetros — NULL = herda o do caso, campo a campo
+   *  (o motor faz `parcela.X ?? caso.X`, como nas alíquotas). Opcionais: o banco desta origem não tem as colunas. */
+  regime_da_saida?: RegimeSaida | null
+  mva_st_rate?: NumericDb | null
+  icms_interno_destino_rate?: NumericDb | null
+  pis_monofasico_rate?: NumericDb | null
+  cofins_monofasico_rate?: NumericDb | null
   origem: OrigemParcela
   origem_ref_json: unknown
   observacao: string | null
@@ -378,6 +402,11 @@ export interface TributoPrecoDTO {
   codigo: string
   aliquotaPct: string
   valor: string
+  /** 6h (CALC-10): a BASE do tributo ('112.14'), presente só quando ela difere do preço econômico — PIS/COFINS sem
+   *  o ICMS (Tema 69), IBS/CBS sem ICMS/ISS/PIS/COFINS (LC 214 art. 12 §2º V), ICMS com o IPI (venda a
+   *  consumidor final), ICMS-ST do substituto ((P + IPI) × (1 + MVA)). Ausente = a base é o preço econômico
+   *  (e snapshot gravado antes da 6h não a tem: a tela segue mostrando só a alíquota). */
+  base?: string
 }
 
 export interface PrecoColunaDTO {

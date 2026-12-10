@@ -535,9 +535,13 @@ describe('deps.carregarCaso', () => {
 })
 
 // ── Motor → DTO de strings ────────────────────────────────────────────────────────────────────────
-function tributoComp(codigo: string, aliq: string, valor: string, modo: 'INCLUDED' | 'OUTSIDE'): ComponenteTributo {
+// 6h (CALC-10): a base do tributo passou a viajar no DTO quando difere do preço econômico — o componente sintético
+// leva a base que o motor de verdade daria ao ICMS (o preço econômico da coluna), e não um 0,00 de enchimento.
+function tributoComp(
+  codigo: string, aliq: string, valor: string, modo: 'INCLUDED' | 'OUTSIDE', base = '1891.58',
+): ComponenteTributo {
   return {
-    codigo, base: m('0.00'), aliquota: r(aliq), valor: m(valor), modo,
+    codigo, base: m(base), aliquota: r(aliq), valor: m(valor), modo,
     recuperabilidade: modo === 'OUTSIDE' ? 'RECUPERAVEL' : 'NAO_RECUPERAVEL', ruleVersion: 'PRECIFICACAO@1',
   }
 }

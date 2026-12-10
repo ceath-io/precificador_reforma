@@ -24,7 +24,10 @@ export type NaturezaTributo = 'debito' | 'credito' | 'retencao' | 'informativo'
 
 /** Tributo destacado/apurado na fonte (→ operacao_tributos_origem). */
 export interface TributoOrigem {
-  tributo_codigo: string // 'ICMS','PIS','COFINS','IPI','ISS','IRRF','INSS','CSLL','ICMSST',...
+  // 6h: 'ICMSSTRET' = ICMS-ST retido anteriormente (CST 60 / CSOSN 500: vBCSTRet, pST, vICMSSTRet — já dentro do
+  // vProd); 'ICMSSN' = crédito de ICMS do fornecedor do Simples (CSOSN 101/201: pCredSN, vCredICMSSN, base nula).
+  // PIS/COFINS de não incidência (PISNT/COFINSNT, CST 04 a 09) chegam com valor 0 e o CST, nunca em branco.
+  tributo_codigo: string // 'ICMS','PIS','COFINS','IPI','ISS','IRRF','INSS','CSLL','ICMSST','ICMSSTRET','ICMSSN',...
   base_calculo: number | null
   aliquota: number | null // guardamos como veio na fonte; o recálculo é do engine
   valor: number | null

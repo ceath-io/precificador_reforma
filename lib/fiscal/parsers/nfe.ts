@@ -15,7 +15,19 @@ import type {
 import { ParserError } from './types'
 import { asArray, cnpj, digits, findFirst, num, obj, parseXml, text } from './xml'
 
-export const PARSER_VERSION_NFE = 'pt-nfe-1'
+/** 6h: 'pt-nfe-2' — a leitura passou a trazer o ICMS-ST retido antes (ICMSSTRET), o crédito do Simples (ICMSSN) e o
+ *  PIS/COFINS de valor zero com o CST (antes "em branco"). Registro gravado com 'pt-nfe-1' não tem esses tributos:
+ *  a versão diz quem precisa ser lido de novo. */
+export const PARSER_VERSION_NFE = 'pt-nfe-2'
+
+/**
+ * 6h (COMP-4) — CSTs de PIS/COFINS da compra NÃO SUJEITA ao pagamento (grupos PISNT/COFINSNT): 04 monofásica
+ * (revenda a alíquota zero), 05 substituição tributária, 06 alíquota zero, 07 isenta, 08 sem incidência, 09
+ * suspensão. O grupo só traz o CST — sem vBC nem vPIS —, e o `tributo()` o descartava: a linha chegava "em branco"
+ * (= não informado), e o Lucro Real creditava 9,25% pela base onde a nota diz que não houve contribuição (Lei 10.833
+ * art. 3º §2º II). Agora vira tributo de valor 0 com o CST: zero INFORMADO, que é o que a nota diz.
+ */
+const CST_PIS_COFINS_SEM_VALOR = new Set(['04', '05', '06', '07', '08', '09'])
 
 /** Soma tratando null como 0 na COMPUTAÇÃO (o valor bruto/desconto STORED continua null se ausente). */
 function soma(...xs: (number | null)[]): number | null {
@@ -42,6 +54,28 @@ function tributo(
     cst_codigo: campos.cst ? text(findFirst(grupo, campos.cst)) : null,
     natureza,
   }
+}
+
+/**
+ * 6h (COMP-4) — PIS ou COFINS da compra. Com valor ou base, o de sempre (o PISAliq com vPIS 0 já saía com valor 0).
+ * Sem nenhum dos dois, o grupo de não incidência (PISNT/COFINSNT: CST 04 a 09) vira tributo de VALOR 0 com o CST —
+ * a nota informa que não houve contribuição, e ausência ≠ zero vale nos dois sentidos: zero informado não pode
+ * chegar como "em branco". Grupo sem valor, sem base e com outro CST segue sem tributo (não inventa).
+ */
+function tributoPisCofins(codigo: 'PIS' | 'COFINS', natureza: TributoOrigem['natureza'], grupo: unknown): TributoOrigem | null {
+  const campos = codigo === 'PIS'
+    ? { base: 'vBC', aliquota: 'pPIS', valor: 'vPIS', cst: 'CST' }
+    : { base: 'vBC', aliquota: 'pCOFINS', valor: 'vCOFINS', cst: 'CST' }
+  const comValor = tributo(codigo, natureza, grupo, campos)
+  if (comValor) return comValor
+  const cst = text(findFirst(grupo, 'CST'))
+  if (cst === null || !CST_PIS_COFINS_SEM_VALOR.has(cst)) return null
+  return { tributo_codigo: codigo, base_calculo: null, aliquota: null, valor: 0, cst_codigo: cst, natureza }
+}
+
+/** CST do grupo ICMS — ou, no Simples Nacional, o CSOSN (os grupos ICMSSN* não têm CST). */
+function cstOuCsosn(icms: unknown): string | null {
+  return text(findFirst(obj(icms), 'CST')) ?? text(findFirst(obj(icms), 'CSOSN'))
 }
 
 export function parseNfeNfce(xml: string, tipoHint?: TipoDocumentoFiscal): ParserRecord {
@@ -96,12 +130,22 @@ export function parseNfeNfce(xml: string, tipoHint?: TipoDocumentoFiscal): Parse
     const valor_operacao =
       valor_bruto === null ? null : soma(valor_bruto, desconto === null ? 0 : -desconto, frete, seg, outras_despesas)
 
+    // 6h: o CST (ou o CSOSN do Simples) do grupo ICMS — é ele que identifica os dois tributos novos abaixo
+    const cstIcms = icms !== undefined ? cstOuCsosn(icms) : null
+    const comCstIcms = (t: TributoOrigem | null): TributoOrigem | null => (t ? { ...t, cst_codigo: cstIcms } : null)
     const tributos: TributoOrigem[] = [
       icms !== undefined ? tributo('ICMS', natTrib, icms, { base: 'vBC', aliquota: 'pICMS', valor: 'vICMS', cst: 'CST' }) : null,
       // ICMS-ST (substituição tributária) quando destacado no grupo ICMS (ICMS10/70/90/...).
       icms !== undefined ? tributo('ICMSST', natTrib, icms, { base: 'vBCST', aliquota: 'pICMSST', valor: 'vICMSST', cst: 'CST' }) : null,
-      pis !== undefined ? tributo('PIS', natTrib, pis, { base: 'vBC', aliquota: 'pPIS', valor: 'vPIS', cst: 'CST' }) : null,
-      cofins !== undefined ? tributo('COFINS', natTrib, cofins, { base: 'vBC', aliquota: 'pCOFINS', valor: 'vCOFINS', cst: 'CST' }) : null,
+      // 6h (COMP-3): ICMS-ST RETIDO ANTERIORMENTE — a compra de quem revende como substituído (CST 60; no Simples,
+      // CSOSN 500): o ST já foi pago na etapa anterior e vem em vBCSTRet/vICMSSTRet, não em vBCST/vICMSST. Código
+      // próprio porque não é o ST destacado NESTA nota: o valor já está dentro do vProd (não se soma à linha).
+      icms !== undefined ? comCstIcms(tributo('ICMSSTRET', natTrib, icms, { base: 'vBCSTRet', aliquota: 'pST', valor: 'vICMSSTRet' })) : null,
+      // 6h (COMP-5): o crédito de ICMS que o fornecedor do Simples permite (LC 123 art. 23 §1º — CSOSN 101 e 201):
+      // pCredSN e vCredICMSSN. Esses grupos não têm vBC nem vICMS, e sem isto o crédito se perdia.
+      icms !== undefined ? comCstIcms(tributo('ICMSSN', natTrib, icms, { aliquota: 'pCredSN', valor: 'vCredICMSSN' })) : null,
+      pis !== undefined ? tributoPisCofins('PIS', natTrib, pis) : null,
+      cofins !== undefined ? tributoPisCofins('COFINS', natTrib, cofins) : null,
       ipi !== undefined ? tributo('IPI', natTrib, ipi, { base: 'vBC', aliquota: 'pIPI', valor: 'vIPI', cst: 'CST' }) : null,
     ].filter((t): t is TributoOrigem => t !== null)
 
@@ -112,7 +156,7 @@ export function parseNfeNfce(xml: string, tipoHint?: TipoDocumentoFiscal): Parse
       ncm: text(prod.NCM),
       nbs: null,
       codigo_servico: null,
-      cst_icms: text(findFirst(obj(icms), 'CST')) ?? text(findFirst(obj(icms), 'CSOSN')),
+      cst_icms: cstIcms,
       cst_pis: text(findFirst(obj(pis), 'CST')),
       cst_cofins: text(findFirst(obj(cofins), 'CST')),
       uf_origem: ufEmit,

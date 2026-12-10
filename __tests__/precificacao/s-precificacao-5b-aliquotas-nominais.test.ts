@@ -213,7 +213,8 @@ describe('§17.8 — a ETIQUETA do motor: um snapshot pré-5b não pode passar p
   const PRE_5B = 'preco-operacao-5b'
 
   it('a etiqueta mudou de fato — 4a e 5b não são a mesma coisa no banco', () => {
-    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6g')
+    // 6h: emenda da revisão adversarial (campos novos e números que mudam com a mesma entrada)
+    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6h')
     expect(ENGINE_VERSION_PRECO_OPERACAO).not.toBe(PRE_5B)
   })
 

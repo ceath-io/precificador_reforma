@@ -206,6 +206,14 @@ export function casoDaParcela(caso: CasoPrecificacao, parcela: Parcela): CasoPre
     issSaida: parcela.issSaida ?? caso.issSaida,
     ipiSaida: parcela.ipiSaida ?? caso.ipiSaida,
     isRate: parcela.isRate ?? caso.isRate,
+    // 6h (D-6h-1): o regime da VENDA é do item (duas mercadorias, uma em ST e outra normal, são dois itens) e os
+    // seus parâmetros também; em branco no item, herda o do caso — campo a campo, como as alíquotas acima. No item
+    // de serviço, um regime herdado diferente de 'normal' é tratado como normal, com o aviso do eixo.
+    regimeDaSaida: parcela.regimeDaSaida ?? caso.regimeDaSaida,
+    mvaSt: parcela.mvaSt ?? caso.mvaSt,
+    icmsInternoDestino: parcela.icmsInternoDestino ?? caso.icmsInternoDestino,
+    pisMonofasico: parcela.pisMonofasico ?? caso.pisMonofasico,
+    cofinsMonofasico: parcela.cofinsMonofasico ?? caso.cofinsMonofasico,
     // A parcela é um caso PURO: não recursa (e `resolverEixo` a aceita — a guarda prova a decomposição).
     parcelas: undefined,
     enquadramentoMisto: undefined,
@@ -273,8 +281,21 @@ export function pesosDeRateio(componentes: Componente[], parcelas: Parcela[]): C
       aproximado: false,
     }
   }
+  const diretos = parcelas.map((p) => custoDiretoDa(componentes, p, parcelas).minor)
+  // 6h (CALC-6): item SEM custo direto ao lado de item com custo direto — o proxy daria 0% de todo custo comum
+  // ao item, e em margem-alvo o caso inteiro caía com INVALID_COST (custo 0). O custo direto não serve de proxy
+  // da receita de quem não tem custo direto: os custos comuns vão em PARTES IGUAIS entre os itens, e a memória
+  // e o aviso dizem qual item motivou. Todos sem custo direto já davam partes iguais (ratearMoney, Σpesos = 0).
+  const semDireto = parcelas.filter((_, i) => diretos[i] === BigInt(0))
+  if (semDireto.length > 0 && semDireto.length < parcelas.length) {
+    return {
+      pesos: parcelas.map(() => BigInt(1)),
+      criterio: `partes iguais entre os itens — ${semDireto.map(rotuloParcela).join(', ')} sem custo direto, e o custo direto não serve de proxy da receita (não há preço por item)`,
+      aproximado: true,
+    }
+  }
   return {
-    pesos: parcelas.map((p) => custoDiretoDa(componentes, p, parcelas).minor),
+    pesos: diretos,
     criterio: 'custo direto de cada item como PROXY da receita — aproximação declarada (não há preço por item)',
     aproximado: true,
   }

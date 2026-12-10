@@ -25,7 +25,7 @@
 // ──────────────────────────────────────────────────────────────────────────────────────────────────
 import { decidirSnapshot } from './export-estado'
 import { fmtBRL, fmtPct } from './format'
-import type { ColunaDTO, ResultadoDTO, ResumoPrecoCaso } from './types'
+import type { ColunaDTO, ResultadoDTO, ResumoPrecoCaso, TributoPrecoDTO } from './types'
 
 /** §17.9: reexportado do DTO para a tela não precisar conhecer dois caminhos para o mesmo conceito. */
 export type CausaSemNumero = NonNullable<ColunaDTO['causa']>
@@ -98,6 +98,23 @@ export function textoDoRotulo(l: LinhaResultado, glifos: Record<Glifo, string> =
 
 const VAZIO: CelulaResultado = { valor: '' }
 
+/** 6h (D-6h-1): o ICMS-ST retido pelo fabricante substituto vem com o código do catálogo de compras ('ICMSST');
+ *  na espinha ele precisa dizer o que é. Os demais códigos seguem crus, como sempre foram (E1). */
+const ROTULO_POR_FORA: Record<string, string> = { ICMSST: 'ICMS-ST retido' }
+
+/**
+ * 6h (CALC-10): o texto ao lado do valor do tributo. Com a base no DTO (só quando ela difere do preço econômico),
+ * a alíquota sai acompanhada dela — '(9,25% de R$ 112,14)' —, porque "alíquota × preço" não chega ao valor e
+ * quem confere precisa da base certa. O ICMS-ST do substituto é base × interna MENOS o ICMS próprio: o sufixo
+ * diz isso por extenso (o '−' tipográfico não é cp1252 — E2). Sem base (snapshot antigo, ou base = preço), a
+ * célula é a de sempre: '(17,00%)'.
+ */
+function sufixoDoTributo(t: TributoPrecoDTO): string {
+  if (!t.base) return `(${t.aliquotaPct}%)`
+  const menosProprio = t.codigo === 'ICMSST' ? ', menos o ICMS próprio' : ''
+  return `(${t.aliquotaPct}% de ${fmtBRL(t.base)}${menosProprio})`
+}
+
 /**
  * Monta a espinha para o conjunto de colunas que vai ser exibido. Recebe TODAS as colunas (HOJE + anos)
  * porque duas coisas dependem do conjunto: os códigos de tributo (união do que aparece em cada coluna,
@@ -140,10 +157,10 @@ export function montarLinhasResultado(colunas: ColunaDTO[]): LinhaResultado[] {
     ...codigosPorFora.map(
       (cod): LinhaResultado => ({
         key: `fora-${cod}`,
-        rotulo: `+ ${cod} (por fora)`,
+        rotulo: `+ ${ROTULO_POR_FORA[cod] ?? cod} (por fora)`,
         celula: (c) => {
           const t = c.preco?.tributosPorFora.find((x) => x.codigo === cod)
-          return t ? { valor: fmtBRL(t.valor), sufixo: `(${t.aliquotaPct}%)` } : { valor: '—' }
+          return t ? { valor: fmtBRL(t.valor), sufixo: sufixoDoTributo(t) } : { valor: '—' }
         },
       }),
     ),
@@ -167,7 +184,7 @@ export function montarLinhasResultado(colunas: ColunaDTO[]): LinhaResultado[] {
         rotulo: cod,
         celula: (c) => {
           const t = c.preco?.tributosNoPreco.find((x) => x.codigo === cod)
-          return t ? { valor: fmtBRL(t.valor), sufixo: `(${t.aliquotaPct}%)` } : { valor: '—' }
+          return t ? { valor: fmtBRL(t.valor), sufixo: sufixoDoTributo(t) } : { valor: '—' }
         },
       }),
     ),
