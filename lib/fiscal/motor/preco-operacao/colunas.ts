@@ -23,8 +23,8 @@
 //     com alíquota do caso (`ipiSaida`/`isRate`); linha OUTSIDE 'input' com alíquota efetiva 0 é filtrada
 //     (não incide — sem componente 0,00 de ruído); IS>0 → aviso da base simplificada (não compõe base IBS/CBS).
 //   • SIMPLES: por_dentro preserva a carga do DAS e REMOVE IBS/CBS do preço (LC 214 art. 41; o comprador B2B
-//     credita só a fração embutida); por_fora reduz o DAS pelas parcelas que saem — PIS+COFINS+IPI (2027+;
-//     IPI só no Anexo II, corte seco §13.3), ICMS × (1 − fracaoIcmsVigente(ano)) e ISS × (1 −
+//     credita só o IBS/CBS que está no DAS — 6i, `parcelaIbsCbsNoDas`); por_fora reduz o DAS pelas parcelas que saem — PIS+COFINS+IPI (2027+;
+//     IPI só no Anexo II, corte seco §13.3 — 6i: a indústria passa ao Anexo I em 2027, sem IPI), ICMS × (1 − fracaoIcmsVigente(ano)) e ISS × (1 −
 //     fracaoIssVigente(ano)) (§14.3: gradual ADCT 129, Anexos III/IV/V) — e mantém IBS/CBS por fora.
 //     Anexo IV: aviso estrutural — a CPP recolhida FORA do DAS não entra no preço (v1, §14.3).
 //     Sublimite excedido (LC 123 art. 13-A): o tributo que sai do DAS depende do EIXO do caso — ICMS na
@@ -33,9 +33,9 @@
 //     estrutura de HOJE/2026 e, em 2027–2032 (A5), com alíquota × fracaoIcmsVigente / fracaoIssVigente
 //     (pleno 2027–28; ×0,9..0,6 depois; nada em 2033) + aviso do eixo.
 //   • SIMPLES com item prevalente ST/monofásico (A6 — segregação de receitas, LC 123 art. 18 §4-A): as
-//     parcelas segregadas saem do DAS EFETIVO em TODAS as colunas (inclusive HOJE) — st zera a parcela de
-//     ICMS, monofásico as de PIS/COFINS — ANTES de qualquer conta (dasPorFora/comprador usam as parcelas já
-//     segregadas: nunca subtrair a mesma parcela 2×). Aviso de caso quando ativa. NO EIXO SERVIÇO a
+//     parcelas segregadas saem do DAS enquanto o tributo antigo existe (6i, D-6i-5) — st a parcela de ICMS
+//     ainda vigente no ano, monofásico as de PIS/COFINS até 2026 — numa conta só, `dasDoAno` (simples.ts).
+//     Aviso de caso quando ativa. NO EIXO SERVIÇO a
 //     segregação (e o regime do item em geral) NÃO alcança a saída: receita de serviço não é ST nem
 //     monofásica — o item marcado é da COMPRA (§14.2). Aviso quando o usuário marcou st/monofásico.
 //   • ICMS/ISS de saída nos anos 2029-2032: o `fatorVigencia` do catálogo JÁ reduz a alíquota — NUNCA aplicar
@@ -66,6 +66,7 @@ import {
   temItensDeOrcamento,
 } from './mistas'
 import { custoCompradorOperacao, precificarOperacao, type ContextoComprador } from './precificar'
+import { aliquotasDoAno, dasDoAno, parcelaIbsCbsNoDas } from './simples'
 import {
   ehColunaErro,
   type AliquotasIbsCbs,
@@ -77,6 +78,7 @@ import {
   type Componente,
   type ContextoSimples,
   type ContextoVendedor,
+  type FornecedorSimples,
   type Lado,
   type Natureza,
   type Parcela,
@@ -142,11 +144,20 @@ const RATE_UNIT = BigInt(10) ** RATE_SCALE // 1,0 em escala 10
  *  fabricante substituto com ICMS-ST por fora, fabricante monofásico com alíquotas concentradas, venda isenta
  *  com estorno do crédito de ICMS) e, na linha de custo, o crédito por tributo e a redução de IBS/CBS da compra
  *  (D-6h-2). O hash desta origem só ganha cada chave nova fora do padrão: caso antigo mantém o hash, e é o bump
- *  que faz os resultados da 6g virarem `motor_antigo`. */
-export const ENGINE_VERSION_PRECO_OPERACAO = 'preco-operacao-6h'
+ *  que faz os resultados da 6g virarem `motor_antigo`.
+ *
+ *  6i (14-dez-2026, emenda 6i): bump 6h→6i, porque o NÚMERO muda com a mesma entrada e o contrato ganhou campos.
+ *  (1) Objetivo novo `keep_invoice_total`: o total da nota é o fixo, e os tributos por fora saem de dentro dele.
+ *  (2) O crédito de IBS/CBS no Simples por dentro deixa de ser a alíquota cheia × uma fração digitada (padrão 100%) e
+ *  passa a ser o que está no DAS (LC 214 art. 47 §9º II): na compra, pelo anexo e pela RBT12 do fornecedor, dois
+ *  campos novos da linha (sem eles, zero, com aviso); no cliente, pelo anexo e pela RBT12 da própria empresa. Com
+ *  compra de fornecedor regular ou por fora e vendedor fora do Simples por dentro, o resultado é o da 6h. */
+export const ENGINE_VERSION_PRECO_OPERACAO = 'preco-operacao-6i'
 
 /** HOJE = estrutura do set do catálogo vigente em 2026 (§8): o catálogo é a autoridade da ESTRUTURA. */
 export const DATA_HOJE_CATALOGO = '2026-06-01'
+/** O ano das regras de HOJE, para as funções que respondem por ano (o DAS do Simples). */
+const ANO_HOJE = 2026
 
 /** Data de operação de um ano da reforma (meio do ano, mesmo critério de `dataFatoGerador`). */
 export function dataDoAno(ano: number): string {
@@ -165,14 +176,21 @@ const AVISO_ANO_TESTE = 'ano-teste: IBS/CBS compensável — coluna equivale a H
 // crédito) — o que não muda é o DAS e a ausência de IBS/CBS por fora. O texto antigo ("preço não muda")
 // contradizia a tabela em margem-alvo.
 const AVISO_POR_DENTRO =
-  'Simples por dentro: o DAS segue o mesmo e não há IBS/CBS por fora; o preço só muda com o custo; o cliente B2B credita a fração'
+  'Simples por dentro: não há IBS/CBS por fora, os dois ficam no DAS; o cliente B2B credita o IBS/CBS que está no DAS'
 const AVISO_SUBLIMITE = 'sublimite: ICMS fora do DAS'
 // §14.3 (S3): acima do sublimite (LC 123 art. 13-A) o que sai do DAS no eixo SERVIÇO é o ISS municipal, não o
 // ICMS — string PRÓPRIA p/ o usuário saber qual tributo passou a ser recolhido por fora (a de ICMS fica
 // intocada: comércio/indústria estão em produção).
 const AVISO_SUBLIMITE_ISS = 'sublimite: ISS fora do DAS'
-const AVISO_SEGREGACAO_ST = 'receita segregada: ST — parcela de ICMS fora do DAS'
-const AVISO_SEGREGACAO_MONO = 'receita segregada: monofásico — parcela de PIS/COFINS fora do DAS'
+// 6i (D-6i-5): a segregação acaba junto com o tributo antigo — o usuário vê o DAS subir e precisa saber por quê.
+const AVISO_SEGREGACAO_ST =
+  'receita segregada: ST — parcela de ICMS fora do DAS; o IBS que ocupa o lugar dela de 2029 em diante não é segregado'
+const AVISO_SEGREGACAO_MONO =
+  'receita segregada: monofásico — parcela de PIS/COFINS fora do DAS até 2026; em 2027 o regime acaba (LC 214 art. 542) '
+  + 'e a CBS incide na revenda. Combustível continua monofásico (LC 214 art. 172) e não é tratado nesta versão'
+const AVISO_ANEXO_II =
+  'Anexo II: de 2027 em diante o DAS da indústria sai pelo Anexo I (LC 123 art. 18 §4º I, redação da LC 214); '
+  + 'produto com IPI mantido (Zona Franca) continua no Anexo II e não é tratado nesta versão'
 // §13.3 (S2): simplificação v1 — o IS incide por fora mas NÃO entra na base de cálculo do IBS/CBS desta versão
 const AVISO_IS_BASE_SIMPLIFICADA = 'IS: base simplificada — não composto na base do IBS/CBS (v1)'
 // §14.3 (S3): o Anexo IV não tem CPP na repartição do DAS (recolhida À PARTE, LC 123 art. 18 §5º-C) — esse
@@ -306,9 +324,12 @@ interface PlanoColunas {
    *  caso, e o custo-liquido valida/brancheia por ele (fabricacao credita IPI de insumo; natureza não
    *  suportada → CustoLiquidoInvalido, que o try/catch por ano vira ColunaErro). Montado UMA vez aqui. */
   vendedorComNaturezas: ContextoVendedor
-  /** presentes ⇔ vendedor SIMPLES; `aliqSimples` JÁ pós-segregação de receitas (A6) */
+  /** presentes ⇔ vendedor SIMPLES; `aliqSimples` como a tabela a dá: o DAS de cada ano (anexo, segregação, por
+   *  fora) sai de `dasDoAno` com o `regimeDaReceita` (6i, D-6i-5) */
   simples?: ContextoSimples
   aliqSimples?: AliquotasSimplesPrecificacao
+  /** o regime que governa a receita (A6): ST e monofásico segregam no Simples */
+  regimeDaReceita: RegimeItem
   /** BR-103: idênticos em todas as colunas */
   naoReformados: EspecTributo[]
   /** ICMS da saída já zerado quando o regime do item prevalente é st/isento (§5.2) */
@@ -645,59 +666,12 @@ function prevalenteDeSaida(
   return { prevalente: 'normal', aviso: marcou ? AVISO_REGIME_ITEM_IGNORADO_SERVICO : undefined }
 }
 
-/** A6 — segregação de receitas do vendedor SIMPLES (LC 123 art. 18 §4-A): item prevalente ST → a parcela de
- *  ICMS sai do DAS; monofásico → as parcelas de PIS/COFINS saem. Devolve as alíquotas EFETIVAS pós-segregação
- *  (aliqEfetiva reduzida em escala exata; parcelas segregadas = 0 — dasPorFora e o crédito do comprador usam
- *  as parcelas JÁ segregadas, nunca subtraindo a mesma parcela 2×) + aviso. Sem segregação → inalterado. */
-function segregarSimples(
-  aliq: AliquotasSimplesPrecificacao | undefined,
-  prevalente: RegimeItem,
-): { aliq?: AliquotasSimplesPrecificacao; aviso?: string } {
-  if (!aliq) return {}
-  if (prevalente === 'st') {
-    return {
-      aliq: { ...aliq, aliqEfetiva: Rate.fromScaled(aliq.aliqEfetiva.scaled - aliq.parcelaIcms.scaled), parcelaIcms: RATE_ZERO },
-      aviso: AVISO_SEGREGACAO_ST,
-    }
-  }
-  if (prevalente === 'monofasico') {
-    return {
-      aliq: {
-        ...aliq,
-        aliqEfetiva: Rate.fromScaled(aliq.aliqEfetiva.scaled - aliq.parcelaPis.scaled - aliq.parcelaCofins.scaled),
-        parcelaPis: RATE_ZERO,
-        parcelaCofins: RATE_ZERO,
-      },
-      aviso: AVISO_SEGREGACAO_MONO,
-    }
-  }
-  return { aliq }
-}
-
-/** DAS do Simples POR FORA no ano (§5.2): alíquota efetiva − parcelas que SAEM do DAS — PIS+COFINS+IPI quando
- *  extintos (2027+), ICMS × (1 − fracaoIcmsVigente(ano)) (ADCT 128) e ISS × (1 − fracaoIssVigente(ano))
- *  (§14.3, ADCT 129) — com piso 0. Produto Rate×Rate em UMA divisão (divRound); subtrações exatas em scaled.
- *  Sublimite: parcela ICMS já vem 0 (nada a subtrair); segregação A6 idem: recebe alíquotas JÁ segregadas
- *  (parcela segregada = 0 → nunca sai 2×). */
-function dasPorFora(ano: number, s: AliquotasSimplesPrecificacao): Rate {
-  let scaled = s.aliqEfetiva.scaled
-  if (!pisCofinsVigente(ano)) {
-    scaled -= s.parcelaPis.scaled + s.parcelaCofins.scaled
-    // §13.3 (S2): a parcela de IPI da repartição (Anexo II) sai do DAS no MESMO corte seco de PIS/COFINS —
-    // ipiVigente ≡ pisCofinsVigente (ambos acabam em 2027, LC 214; IPI NÃO tem fração gradual do ADCT 128).
-    // Em 2026 o IPI fica no DAS. Ausente = 0 (anexos sem IPI na repartição / chamador da 1a).
-    scaled -= s.parcelaIpi?.scaled ?? BigInt(0)
-  }
-  const fracaoQueSai = RATE_UNIT - fracaoIcmsVigente(ano).scaled
-  scaled -= divRound(s.parcelaIcms.scaled * fracaoQueSai, RATE_UNIT)
-  // §14.3 (S3): a parcela de ISS da repartição (Anexos III/IV/V) sai do DAS GRADUAL como a de ICMS —
-  // régua ADCT 129: fracaoIssVigente = 1 até 2028; 0,9/0,8/0,7/0,6 em 2029-2032; 0 de 2033 (≠ corte seco
-  // do IPI). Usamos `fracaoIssVigente` NOMINALMENTE p/ o ISS (fracaoIcmsVigente delega nela — a tabela é
-  // uma só, mas cada tributo cita a sua régua). Ausente = 0 (anexos sem ISS / chamador 1a-2a).
-  const fracaoIssQueSai = RATE_UNIT - fracaoIssVigente(ano).scaled
-  scaled -= divRound((s.parcelaIss?.scaled ?? BigInt(0)) * fracaoIssQueSai, RATE_UNIT)
-  if (scaled < BigInt(0)) scaled = BigInt(0)
-  return Rate.fromScaled(scaled)
+/** A6 — segregação de receitas do vendedor SIMPLES (LC 123 art. 18 §4º-A): quanto sai do DAS em cada ano é conta de
+ *  `segregadoNoAno`/`dasDoAno` (simples.ts, 6i D-6i-5); aqui só o aviso do caso. Sem segregação → nada. */
+function avisoDeSegregacao(aliq: AliquotasSimplesPrecificacao | undefined, prevalente: RegimeItem): string | undefined {
+  if (!aliq) return undefined
+  if (prevalente === 'st') return AVISO_SEGREGACAO_ST
+  return prevalente === 'monofasico' ? AVISO_SEGREGACAO_MONO : undefined
 }
 
 /** A5 — sublimite (LC 123 art. 13-A): acima do sublimite o tributo estadual/municipal sai do DAS e é recolhido
@@ -721,7 +695,8 @@ function sublimiteDoEixo(plano: PlanoColunas): {
 function tributosEstruturaHoje(plano: PlanoColunas, regras: RegraTributo[]): { especs: EspecTributo[]; avisos: string[] } {
   const dinamicas: Record<string, Rate> = { ICMS: plano.icmsSaida }
   if (plano.pisCofinsSaida !== undefined) dinamicas.PISCOFINS = plano.pisCofinsSaida
-  if (plano.aliqSimples) dinamicas.DAS = plano.aliqSimples.aliqEfetiva
+  // hoje e 2026: a mesma conta (nem o anexo nem a segregação mudaram ainda, e não há IBS/CBS a tirar)
+  if (plano.aliqSimples) dinamicas.DAS = dasDoAno(plano.aliqSimples, plano.regimeDaReceita, false, ANO_HOJE)
   // §13.3 (S2): o catálogo comanda a ESTRUTURA — os sets INDUSTRIA trazem linha IPI (OUTSIDE/'input') SÓ nas
   // vigências ≤2026 e IS (OUTSIDE/'input') só ≥2027; aqui apenas injetamos a alíquota do caso (ausente = 0 →
   // a linha OUTSIDE 'input' efetiva-0 é filtrada abaixo). Sets sem essas keys (comércio) ignoram as dinâmicas.
@@ -781,12 +756,20 @@ function fecharColuna(
   const ctx: ContextoComprador = {
     lado,
     vendedorRegime: caso.vendedor.regime,
-    // parcelaIcms JÁ segregada (A6): 0 quando a receita prevalente é ST — o comprador não credita o que não há
+    // parcelaIcms 0 quando a receita é ST (A6): o comprador não credita o que não está no DAS
     vendedorSimples: plano.simples && plano.aliqSimples
-      ? { modoReforma: plano.simples.modoReforma, parcelaIcms: plano.aliqSimples.parcelaIcms }
+      ? {
+          modoReforma: plano.simples.modoReforma,
+          parcelaIcms: plano.regimeDaReceita === 'st' ? RATE_ZERO : aliquotasDoAno(plano.aliqSimples, ano ?? ANO_HOJE).parcelaIcms,
+        }
       : undefined,
     aliqIbsCbsAno,
     creditoSimplesPorDentroFrac: caso.creditoSimplesPorDentroFrac,
+    // 6i (D-6i-3): o IBS/CBS que está no DAS da própria empresa — só por dentro e só de 2027 em
+    // diante (hoje e em 2026 o DAS não tem IBS nem CBS)
+    ...(lado === 'reforma' && ano !== undefined && !novoCompensavel(ano) && plano.simples?.modoReforma === 'por_dentro' && plano.aliqSimples
+      ? { parcelaIbsCbsNoDasAno: parcelaIbsCbsNoDas(plano.aliqSimples, ano) }
+      : {}),
     // A4/DP-8: alíquota do ADQUIRENTE (fonte única REAL-LEI-9430) + gate de vigência do ano (§5.3)
     pisCofinsCompradorRate: plano.prov.pisCofinsComprador,
     pisCofinsVigenteAno: lado === 'hoje' || ano === undefined ? true : pisCofinsVigente(ano),
@@ -816,6 +799,17 @@ function fecharColuna(
   }
 }
 
+/** 6i (D-6i-2): quanto de IBS e CBS o FORNECEDOR do Simples por dentro recolhe no DAS em cada ano — a tabela é a do
+ *  catálogo, resolvida pela camada de run. Linha com os dados e sem o provedor é defeito de quem chama: falha alto. */
+function parcelaDoFornecedor(plano: PlanoColunas, ano: number): (f: FornecedorSimples) => Rate {
+  return (fornecedor) => {
+    if (!plano.prov.simplesDoFornecedor) {
+      throw new ColunasInvalidas('SIMPLES_DO_FORNECEDOR_AUSENTE', 'linha com fornecedorSimples exige prov.simplesDoFornecedor (tabela do Simples do catálogo)')
+    }
+    return parcelaIbsCbsNoDas(plano.prov.simplesDoFornecedor(fornecedor), ano)
+  }
+}
+
 // ─── Colunas ──────────────────────────────────────────────────────────────────────────────────────
 
 /** Coluna HOJE (§5.1): custo pela matriz §4.1/§13.2 + estrutura do set vigente em 2026 (§8). */
@@ -836,6 +830,7 @@ function coluna2026(plano: PlanoColunas, ano: number): ColunaResultado {
     aliqIbsCbs: RATE_ZERO,
     repasseFornecedorFrac: caso.repasseFornecedorFrac,
     creditoSimplesPorDentroFrac: caso.creditoSimplesPorDentroFrac,
+    parcelaIbsCbsNoDas: parcelaDoFornecedor(plano, ano),
     fracaoIcmsQueSai: RATE_ZERO,
     fracaoIssQueSai: RATE_ZERO, // 6g: em 2026 nada sai do preço do fornecedor (ADCT 129 começa em 2029)
     pisCofinsIpiSaem: false,
@@ -865,13 +860,12 @@ async function colunaReforma(plano: PlanoColunas, ano: number): Promise<ColunaRe
 
   if (plano.simples && plano.aliqSimples) {
     if (plano.simples.modoReforma === 'por_dentro') {
-      // §5.2/LC 214 art. 41: carga do DAS preservada; IBS/CBS NÃO vai por fora (sai do preço)
+      // §5.2/LC 214 art. 41: IBS/CBS NÃO vai por fora (sai do preço): fica no DAS
       regras = regras.filter((r) => r.codigo !== 'IBS' && r.codigo !== 'CBS')
-      dinamicas.DAS = plano.aliqSimples.aliqEfetiva
       avisos.push(AVISO_POR_DENTRO)
-    } else {
-      dinamicas.DAS = dasPorFora(ano, plano.aliqSimples)
     }
+    dinamicas.DAS = dasDoAno(plano.aliqSimples, plano.regimeDaReceita, plano.simples.modoReforma === 'por_fora', ano)
+    if (plano.aliqSimples.desde2027) avisos.push(AVISO_ANEXO_II)
   }
 
   const especs = filtrarOutsideInputZero(regras, montarEspecTributos(regras, dinamicas))
@@ -907,9 +901,10 @@ async function colunaReforma(plano: PlanoColunas, ano: number): Promise<ColunaRe
     aliqIbsCbs: aliq.total,
     repasseFornecedorFrac: caso.repasseFornecedorFrac,
     creditoSimplesPorDentroFrac: caso.creditoSimplesPorDentroFrac,
+    parcelaIbsCbsNoDas: parcelaDoFornecedor(plano, ano),
     fracaoIcmsQueSai: Rate.fromScaled(RATE_UNIT - fracaoIcmsVigente(ano).scaled),
     // 6g: o ISS do serviço TOMADO sai do preço do fornecedor na régua do ADCT 129 (a mesma do DAS, ver
-    // dasPorFora); o que ainda fica sai da base do IBS/CBS da compra (LC 214 art. 12 §2º V)
+    // parcelaIbsCbsNoDas); o que ainda fica sai da base do IBS/CBS da compra (LC 214 art. 12 §2º V)
     fracaoIssQueSai: Rate.fromScaled(RATE_UNIT - fracaoIssVigente(ano).scaled),
     pisCofinsIpiSaem: !pisCofinsVigente(ano),
   })
@@ -936,8 +931,8 @@ async function calcularColunasPuras(
   // 6h (D-6h-1): com o regime da VENDA informado no caso, nenhuma linha de compra governa a saída (resolverSaida)
   const saida = resolverSaida(caso, componentesDoCaso)
   const { prevalente, aviso: avisoMistura } = saida
-  // A6: vendedor SIMPLES com receita prevalente st/monofásico → parcelas segregadas fora do DAS efetivo
-  const segregacao = segregarSimples(contexto.aliqSimples, prevalente)
+  // A6: vendedor SIMPLES com receita prevalente st/monofásico → parcelas segregadas fora do DAS
+  const avisoSegregacao = avisoDeSegregacao(contexto.aliqSimples, prevalente)
   // 6g (STJ Tema 1.125): só quem revende como substituído e paga PIS/COFINS sobre a receita (Presumido/Real), e
   // só quando há o que tirar (Σ do ICMS-ST das linhas de revenda em ST > 0) — é essa a condição do efeito, do
   // aviso de "a opção existe" e do aviso de "ligada sem efeito".
@@ -968,7 +963,8 @@ async function calcularColunasPuras(
       ...(saida.estornaIcms ? { estornaCreditoIcms: true } : {}),
     },
     simples: contexto.simples,
-    aliqSimples: segregacao.aliq,
+    aliqSimples: contexto.aliqSimples,
+    regimeDaReceita: prevalente,
     naoReformados,
     // §5.2: st (ICMS retido na compra) e isento zeram o ICMS da saída; monofásico zera o PIS/COFINS da saída
     // 6h: na fabricação o `st` é o SUBSTITUTO (ICMS próprio normal) e o `monofasico` o FABRICANTE (alíquotas
@@ -1005,7 +1001,7 @@ async function calcularColunasPuras(
   }
   if (avisoMistura) acumular(avisoMistura)
   saida.avisos.forEach(acumular)
-  if (segregacao.aviso) acumular(segregacao.aviso)
+  if (avisoSegregacao) acumular(avisoSegregacao)
   // 6g: caso ST com a opção do Tema 1.125 desligada — a pessoa precisa saber que ela existe; e ligada sem
   // efeito, que ela não tirou nada
   if (stTemEfeito && caso.pisCofinsSemIcmsSt !== true) acumular(AVISO_ICMS_ST_NA_BASE)
@@ -1173,7 +1169,7 @@ async function calcularColunasMistas(
   parcelas: Parcela[],
   enquadramento: CasoPrecificacao['enquadramentoMisto'],
 ): Promise<ResultadoColunas> {
-  const criterio = pesosDeRateio(componentes, parcelas)
+  const criterio = pesosDeRateio(componentes, parcelas, caso.objetivo)
   const porParcela: ResultadoParcela[] = []
   for (const parcela of parcelas) {
     const colunas = await calcularColunasPuras(

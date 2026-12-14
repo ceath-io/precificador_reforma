@@ -46,7 +46,12 @@ export type RegimeItem = 'normal' | 'st' | 'monofasico' | 'isento'
 export type RegimeSaida = RegimeItem
 export type ClienteTipo = 'b2b' | 'b2c'
 export type ClienteRegime = 'REGULAR' | 'SIMPLES'
-export type Objetivo = 'keep_margin_percent' | 'keep_price' | 'keep_unit_profit'
+/**
+ * O que a conta mantém fixo. 6i (D-6i-1): `keep_invoice_total` fixa o TOTAL DA NOTA (o que o cliente paga) em todas
+ * as colunas — os tributos por fora saem de dentro dele, e o que varia é o preço econômico e o lucro. É o contrato
+ * de valor fechado; `keep_price` é o preço SEM os tributos por fora fechado, com o imposto somado em cima.
+ */
+export type Objetivo = 'keep_margin_percent' | 'keep_price' | 'keep_unit_profit' | 'keep_invoice_total'
 export type Lado = 'hoje' | 'reforma'
 
 export const REGIMES_VENDEDOR: readonly RegimeVendedor[] = ['SIMPLES', 'PRESUMIDO', 'REAL']
@@ -70,6 +75,12 @@ export interface TributosDestacados {
   iss?: Money
 }
 
+/** 6i (D-6i-2): o que define quanto de IBS e de CBS o fornecedor do Simples por dentro recolhe no DAS. */
+export interface FornecedorSimples {
+  anexo: AnexoSimples
+  rbt12: Money
+}
+
 export interface Componente {
   id?: string
   descricao: string
@@ -80,6 +91,9 @@ export interface Componente {
   valorBruto: Money
   tributos: TributosDestacados
   fornecedorRegime: FornecedorRegime
+  /** 6i (D-6i-2): só `SIMPLES_POR_DENTRO` — o anexo e a RBT12 do FORNECEDOR, de onde sai o IBS/CBS que ele recolhe no
+   *  DAS (o crédito de quem compra, LC 214 art. 47 §9º II). AUSENTE = não informado → crédito zero, com aviso. */
+  fornecedorSimples?: FornecedorSimples
   regimeItem: RegimeItem
   /** só `despesa_direta`: vem com IBS/CBS destacado → creditável na reforma (§4.2) */
   comIbsCbs: boolean
@@ -181,8 +195,14 @@ export interface ParametrosReformaCusto {
   aliqIbsCbs: Rate
   /** fração da desoneração que o fornecedor repassa no preço (DP-2; default 1) */
   repasseFornecedorFrac: Rate
-  /** fração de IBS/CBS creditável em operação com Simples por dentro (CGSN pendente; entrada) */
-  creditoSimplesPorDentroFrac: Rate
+  /**
+   * 6i (D-6i-2): a parcela de IBS e CBS no DAS de um fornecedor do Simples por dentro, NESTE ano (fração da receita
+   * dele) — o crédito de quem compra é valor da compra × parcela (LC 214 art. 47 §9º II; LC 123 art. 23 §§1º-A e 2º).
+   */
+  parcelaIbsCbsNoDas?: (fornecedor: FornecedorSimples) => Rate
+  /** @deprecated 6i: até a 6h, o crédito do Simples por dentro era a alíquota cheia × esta fração única, digitada.
+   *  Só o chamador antigo a manda (a produção não manda mais); presente, vale no lugar de `parcelaIbsCbsNoDas`. */
+  creditoSimplesPorDentroFrac?: Rate
   /**
    * Transição (§5.3, ADCT 128): fração do ICMS (e ICMS-ST) destacado na compra que DEIXA de existir no ano
    * = 1 − fracaoIcmsVigente(ano) → 0 em 2026–2028, 0,1/0,2/0,3/0,4 em 2029–2032, 1 de 2033. Aplica-se sobre a
@@ -238,7 +258,8 @@ export interface EntradaPrecificarOperacao {
   /** regras do ano já com alíquota resolvida (catálogo + dinâmicas); INCLUDED no divisor, OUTSIDE por cima */
   tributos: EspecTributo[]
   objetivo: Objetivo
-  /** keep_price: preço ECONÔMICO a manter (o vendedor "fica" com ele; tributos por fora somam em cima) */
+  /** keep_price: preço ECONÔMICO a manter (o vendedor "fica" com ele; tributos por fora somam em cima).
+   *  6i — keep_invoice_total: o TOTAL DA NOTA a manter (os tributos por fora saem de dentro dele). */
   precoHoje?: Money
   /** keep_unit_profit: lucro unitário-alvo em R$ */
   lucroAlvo?: Money
@@ -288,6 +309,12 @@ export interface AliquotasSimplesPrecificacao {
    *  × (1 − fracaoIssVigente(ano)) em 2029-2032 (ADCT 129; ≠ corte seco do IPI). AUSENTE = 0. */
   parcelaIss?: Rate
   sublimiteExcedido: boolean
+  /** 6i (D-6i-5): só no Anexo II — as alíquotas pela tabela do Anexo I, que tributa a indústria de 2027 em diante
+   *  (LC 123 art. 18 §4º I e §5º, red. LC 214). Ver `aliquotasDoAno`, em simples.ts. */
+  desde2027?: AliquotasSimplesPrecificacao
+  /** 6i: presente só com o teto de 5% do ISS aplicado (5ª faixa dos Anexos III e IV) — as participações da tabela,
+   *  para repartir o DAS quando o teto cai com a régua do ADCT 129 (ver `parcelaIbsCbsNoDas`, em simples.ts). */
+  tetoIss?: { fixo: Rate; participacaoIss: Rate; participacaoPisCofins: Rate }
 }
 
 // ─── Entrada do orquestrador de colunas (colunas.ts) — §5/§6 ─────────────────────────────────────
@@ -322,7 +349,8 @@ export interface Parcela {
   ordem: number
   natureza: Natureza
   descricao: string
-  /** keep_price: preço econômico DO ITEM, transcrito da proposta. Nunca percentual, nunca rateio do custo. */
+  /** keep_price: preço econômico DO ITEM, transcrito da proposta. Nunca percentual, nunca rateio do custo.
+   *  6i — keep_invoice_total: o total DO ITEM, com os tributos por fora dentro. */
   precoHoje?: Money
   /** keep_unit_profit: lucro-alvo DO ITEM */
   lucroAlvo?: Money
@@ -362,7 +390,9 @@ export interface CasoPrecificacao {
    *  alíquota municipal 2-5%; a rampa 2029-32 é o fatorVigencia do catálogo). AUSENTE = 0 (comércio/indústria). */
   issSaida?: Rate
   repasseFornecedorFrac: Rate
-  creditoSimplesPorDentroFrac: Rate
+  /** @deprecated 6i (D-6i-4): ver `ParametrosReformaCusto.creditoSimplesPorDentroFrac`. AUSENTE = a regra da lei: o
+   *  crédito é a parcela de IBS e CBS no DAS do fornecedor (na compra) e da própria empresa (no cliente). */
+  creditoSimplesPorDentroFrac?: Rate
   /** S4 (§15.3): as LINHAS DE RECEITA do orçamento. AUSENTE/vazio = caso PURO (1a/2a/3a — idêntico).
    *  HAVER ITENS é o que faz o motor DECOMPOR — nunca a contagem de naturezas (duas mercadorias com
    *  NCM/ST diferentes são dois itens de UMA natureza, cada um com a sua alíquota). */
@@ -435,6 +465,9 @@ export interface ProvedoresColunas {
   pisCofinsCreditoVendedor?: { pis: Rate; cofins: Rate }
   /** SIMPLES: alíquotas da faixa (aliquotasSimplesPrecificacao) */
   simples?: AliquotasSimplesPrecificacao
+  /** 6i (D-6i-2): as alíquotas da faixa de um FORNECEDOR do Simples por dentro, pela mesma tabela do catálogo.
+   *  Exigido quando alguma linha traz `fornecedorSimples`. */
+  simplesDoFornecedor?: (fornecedor: FornecedorSimples) => AliquotasSimplesPrecificacao
 }
 
 // ─── Colunas (HOJE | anos) — §6 ───────────────────────────────────────────────────────────────────

@@ -128,6 +128,7 @@ export interface CasoRow {
   /** S3 (0326, §14.3): ISS INCLUDED da saída do prestador (alíquota municipal, fonte input) — a rampa
    *  2029-32 é do catálogo (fatorVigencia), nunca aplicada aqui; 0 = linha filtrada no motor. */
   iss_saida_rate: NumericDb
+  /** 6i (D-6i-4): sem uso no motor — o crédito do Simples por dentro sai do DAS. Segue na linha (e no hash) como veio. */
   credito_comprador_frac: NumericDb
   repasse_fornecedor_frac: NumericDb
   anos_ref: number[]
@@ -194,6 +195,10 @@ export interface ComponenteRow {
   credito_ibscbs_frac?: NumericDb | null
   /** 6h (D-6h-2): redução da alíquota de IBS/CBS DA COMPRA (LC 214: 0,3 / 0,6 / 1). NULL/0 = alíquota cheia. */
   reducao_ibscbs_frac?: NumericDb | null
+  /** 6i (D-6i-2): o anexo e a RBT12 do FORNECEDOR do Simples por dentro — os dois preenchidos ou os dois NULL (não
+   *  informado: crédito de IBS/CBS zero, com aviso). Opcionais: o banco desta origem não tem as colunas. */
+  fornecedor_simples_anexo?: SimplesAnexo | null
+  fornecedor_simples_rbt12?: NumericDb | null
   override_by: string | null
   override_at: string | null
   observacao: string | null

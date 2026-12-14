@@ -186,7 +186,9 @@ export function mapearCasoParaMotor(row: CasoRow): CasoPrecificacao {
     // S3 (§14.3): ISS INCLUDED da saída do prestador (rampa 2029-32 é do catálogo); 0 = linha filtrada
     issSaida: rateDeNumeric(row.iss_saida_rate),
     repasseFornecedorFrac: rateDeNumeric(row.repasse_fornecedor_frac),
-    creditoSimplesPorDentroFrac: rateDeNumeric(row.credito_comprador_frac),
+    // 6i (D-6i-4): `credito_comprador_frac` NÃO vai mais ao motor. Era a fração única, digitada e com padrão de 100%,
+    // da alíquota cheia; o crédito do Simples por dentro agora é o IBS/CBS que está no DAS (LC 214 art. 47 §9º II) — o
+    // do fornecedor, pela linha, e o da própria empresa, pelo anexo e pela RBT12 do caso.
     // S4 (§15.3/§15.4): as LINHAS DE RECEITA e o enquadramento. Lista vazia vira AUSENTE de propósito —
     // é o que faz o caso puro seguir byte a byte pelo caminho da 1a/2a/3a (o motor só decompõe quando
     // há parcelas). O enquadramento viaja junto porque é ele que decide repartir × colapsar (§15.2).
@@ -273,6 +275,19 @@ function origemRefDeJson(v: unknown): Record<string, unknown> {
   return v as Record<string, unknown>
 }
 
+/** 6i (D-6i-2): o anexo e a RBT12 do fornecedor — só fazem sentido na compra do Simples por dentro (nas outras, são
+ *  resto de edição e ficam de fora). Um sem o outro não calcula nada: falha ALTO em vez de virar crédito zero mudo. */
+function fornecedorSimplesDe(r: ComponenteRow): Componente['fornecedorSimples'] {
+  if (r.fornecedor_regime !== 'SIMPLES_POR_DENTRO') return undefined
+  const anexo = r.fornecedor_simples_anexo ?? null
+  const rbt12 = r.fornecedor_simples_rbt12 ?? null
+  if (anexo === null && rbt12 === null) return undefined
+  if (anexo === null || rbt12 === null) {
+    throw new Error(`"${r.descricao}": o fornecedor do Simples por dentro precisa do anexo E do faturamento de 12 meses — dados inconsistentes`)
+  }
+  return { anexo, rbt12: moneyDeNumeric(rbt12) }
+}
+
 /** Componentes do banco → Componente[] do motor (na ordem em que vieram — a query ordena por `ordem`). */
 export function mapearComponentes(rows: ComponenteRow[]): Componente[] {
   return rows.map((r) => ({
@@ -283,6 +298,7 @@ export function mapearComponentes(rows: ComponenteRow[]): Componente[] {
     valorBruto: moneyDeNumeric(r.valor_bruto),
     tributos: tributosDeJson(r.tributos_json),
     fornecedorRegime: r.fornecedor_regime,
+    fornecedorSimples: fornecedorSimplesDe(r),
     regimeItem: r.regime_item,
     comIbsCbs: r.com_ibscbs,
     // S4 (§15.3): a natureza-destino existe na 0322 desde a 1a e NUNCA chegava ao motor — é aqui que
@@ -500,6 +516,9 @@ export function inputHashDoCaso(caso: CasoRow, componentes: ComponenteRow[]): st
         credito_pis_cofins_frac: fracaoHash(c.credito_pis_cofins_frac),
         credito_ibscbs_frac: fracaoHash(c.credito_ibscbs_frac),
         reducao_ibscbs_frac: fracaoHash(c.reducao_ibscbs_frac),
+        // 6i (D-6i-2): o fornecedor do Simples por dentro — a mesma regra: só entram preenchidas
+        fornecedor_simples_anexo: c.fornecedor_simples_anexo,
+        fornecedor_simples_rbt12: dinheiroHash(c.fornecedor_simples_rbt12),
       }),
     }
   })
@@ -858,7 +877,13 @@ export interface DepsPrecificacao {
   /** Caso (já com as PARCELAS dentro, ordem asc — S4) + componentes (ordem asc); null se não existe. */
   carregarCaso(casoId: string): Promise<{ caso: CasoRow; componentes: ComponenteRow[] } | null>
   /** Provedores do orquestrador de colunas: catálogo do regime, PIS/COFINS (fonte única), Simples, IBS/CBS. */
-  carregarProvedores(caso: CasoPrecificacao, casoRow: CasoRow): Promise<ProvedoresColunas>
+  carregarProvedores(
+    caso: CasoPrecificacao,
+    casoRow: CasoRow,
+    /** 6i: as linhas, para saber se alguma compra do Simples por dentro pede a tabela do Simples. Sem elas, uma linha
+     *  com `fornecedorSimples` falha alto no motor (SIMPLES_DO_FORNECEDOR_AUSENTE). */
+    componentesDoCaso?: Componente[],
+  ): Promise<ProvedoresColunas>
   salvarCaso(
     casoId: string | null, caso: CasoInput, componentes: ComponenteInput[], actor: string | null,
   ): Promise<SalvarCasoOk | RpcFailure>
@@ -943,7 +968,7 @@ export function criarDepsPrecificacao(
       return { caso: { ...caso, parcelas: parcs }, componentes: comps }
     },
 
-    carregarProvedores: async (caso, casoRow) => {
+    carregarProvedores: async (caso, casoRow, componentesDoCaso) => {
       // Estrutura por data = catálogo do regime (autoridade, REQ-010; seeds 0323/0325/0327). S3 (§14.5):
       // a NATUREZA do caso escolhe a FAMÍLIA em 3 VIAS — servico usa os sets SERVICO (ISS INCLUDED até
       // 2032 + IS ≥2027, sem ICMS), fabricação os INDUSTRIA, senão comércio. A natureza chega PURA (zod +
@@ -1069,6 +1094,24 @@ export function criarDepsPrecificacao(
         }
       }
 
+      // 6i (D-6i-2): a tabela do Simples para o crédito na compra do Simples POR DENTRO — a mesma do catálogo. É uma
+      // FUNÇÃO (o provedor não vê as linhas do caso), com a tabela já carregada: a ida ao banco só acontece quando o
+      // chamador diz que há linha com o anexo e a RBT12 do fornecedor. Memoiza por anexo e RBT12 (N linhas do mesmo
+      // fornecedor, sete anos).
+      let simplesDoFornecedor: ProvedoresColunas['simplesDoFornecedor']
+      if (componentesDoCaso?.some((c) => c.fornecedorSimples)) {
+        const tabelaSimples = await carregarTabelaSimples(db)
+        const porFornecedor = new Map<string, ReturnType<typeof aliquotasSimplesPrecificacao>>()
+        simplesDoFornecedor = ({ anexo, rbt12 }) => {
+          const chave = `${anexo}:${rbt12.toDecimalString()}`
+          const memo = porFornecedor.get(chave)
+          if (memo) return memo
+          const calculado = aliquotasSimplesPrecificacao(tabelaSimples, anexo, rbt12)
+          porFornecedor.set(chave, calculado)
+          return calculado
+        }
+      }
+
       // IBS/CBS por ano: Calculadora INJETADA (a action passa aliqEfetivaIbsCbsSeparada); defaults do
       // caso resolvidos por `premissasEfetivas` — a MESMA função que o exportador imprime no bloco de
       // premissas (§16.7). Duas resoluções do mesmo `??` divergiriam no dia em que uma delas mudasse.
@@ -1138,7 +1181,7 @@ export function criarDepsPrecificacao(
       }
 
       // S4: os 2 provedores novos são UNDEFINED no caso SEM ITENS — é isso que mantém 1a/2a/3a byte a byte
-      return { regrasDoAno, aliqIbsCbs, regrasDoAnoPorNatureza, simplesPorAnexo, pisCofinsHoje, pisCofinsComprador, pisCofinsCreditoVendedor, simples }
+      return { regrasDoAno, aliqIbsCbs, regrasDoAnoPorNatureza, simplesPorAnexo, pisCofinsHoje, pisCofinsComprador, pisCofinsCreditoVendedor, simples, simplesDoFornecedor }
     },
 
     salvarCaso: async (casoId, caso, componentes, actor) => {

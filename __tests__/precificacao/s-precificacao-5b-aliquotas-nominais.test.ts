@@ -214,7 +214,8 @@ describe('§17.8 — a ETIQUETA do motor: um snapshot pré-5b não pode passar p
 
   it('a etiqueta mudou de fato — 4a e 5b não são a mesma coisa no banco', () => {
     // 6h: emenda da revisão adversarial (campos novos e números que mudam com a mesma entrada)
-    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6h')
+    // 6i (CEATH): o total da nota fixo e o crédito do Simples por dentro pelo DAS (o número muda com a mesma entrada).
+    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6i')
     expect(ENGINE_VERSION_PRECO_OPERACAO).not.toBe(PRE_5B)
   })
 

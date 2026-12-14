@@ -37,6 +37,7 @@ import {
   type ColunaPreco,
   type ColunaResultado,
   type Componente,
+  type Objetivo,
   type Parcela,
   type ResultadoColunas,
   type ResultadoComprador,
@@ -171,7 +172,7 @@ export function parcelasOrdenadas(caso: CasoPrecificacao): Parcela[] {
 
 /**
  * Normaliza uma parcela num `CasoPrecificacao` de natureza PURA. Com isso `ehServico`, `prevalenteDeSaida`,
- * `segregarSimples`, `sublimiteDoEixo`, `dasPorFora`, `filtrarOutsideInputZero` e a escolha da família do
+ * `dasDoAno`, `sublimiteDoEixo`, `filtrarOutsideInputZero` e a escolha da família do
  * catálogo funcionam sem uma linha nova (§15.4).
  *
  * AUSÊNCIA ≠ ZERO: alíquota em branco na parcela HERDA a do caso; `0` explícito é ISENÇÃO e não herda.
@@ -194,7 +195,8 @@ export function casoDaParcela(caso: CasoPrecificacao, parcela: Parcela): CasoPre
       simples: simples && parcela.simplesAnexo ? { ...simples, anexo: parcela.simplesAnexo } : simples,
     },
     objetivo: caso.objetivo,
-    // keep_price: o preço é o do ITEM da proposta. Sem herança — o do caso é a Σ destes (§15.3).
+    // keep_price: o preço é o do ITEM da proposta (6i — keep_invoice_total: o total do item, com os tributos por
+    // fora dentro). Sem herança — o do caso é a Σ destes (§15.3).
     precoHoje: parcela.precoHoje,
     // keep_unit_profit: o lucro-alvo é dado do orçamento item a item, simétrico ao preço. Em branco, herda o
     // do caso para o item não estourar em OBJETIVO_SEM_PARAMETRO — mas ninguém deve chegar aqui sem o alvo
@@ -271,13 +273,16 @@ export interface CriterioRateio {
  * aproximação DECLARADA: repartir a receita pelo custo é justamente o que a definição do produto proíbe, então
  * o usuário tem de ver que foi o que sobrou de critério.
  */
-export function pesosDeRateio(componentes: Componente[], parcelas: Parcela[]): CriterioRateio {
+export function pesosDeRateio(componentes: Componente[], parcelas: Parcela[], objetivo?: Objetivo): CriterioRateio {
   const precos = parcelas.map((p) => p.precoHoje)
   const temReceita = parcelas.length > 0 && precos.every((v): v is Money => v !== undefined)
   if (temReceita && precos.some((v) => (v as Money).minor > BigInt(0))) {
     return {
       pesos: precos.map((v) => (v as Money).minor),
-      criterio: 'receita bruta informada por item (Lei 10.833 art. 3º §8º II)',
+      // 6i: no total fixo o valor do item traz os tributos por fora dentro — é a receita que há, dita como é
+      criterio: objetivo === 'keep_invoice_total'
+        ? 'total da nota informado por item, no lugar da receita bruta (Lei 10.833 art. 3º §8º II)'
+        : 'receita bruta informada por item (Lei 10.833 art. 3º §8º II)',
       aproximado: false,
     }
   }

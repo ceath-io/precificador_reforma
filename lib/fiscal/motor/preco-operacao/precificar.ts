@@ -12,6 +12,9 @@
 //                            — o lucro fixo em R$ entra no numerador; preço sai numa divisão exata (1300,96)
 //   • keep_price          → preço econômico FIXADO = precoHoje; cada tributo = preço × alíquota (um
 //                            arredondamento por componente); total da nota = preço + Σ OUTSIDE.
+//   • keep_invoice_total  → 6i (D-6i-1): TOTAL DA NOTA FIXADO = precoHoje; os tributos por fora saem de dentro
+//                            dele: preço exato = total ÷ (1 + Σ efetivas OUTSIDE), cada tributo é uma divisão a
+//                            partir do preço exato, e o preço econômico é o total − Σ OUTSIDE já arredondados.
 // Lentes derivadas (nos três objetivos): tributos NO PREÇO (INCLUDED) × POR FORA (OUTSIDE); receita líquida =
 // preço econômico − Σ no preço; comissão/taxa/rateio = preço econômico × %; lucro = receita líquida − comercial
 // − custo líquido; margem s/ preço econômico (BR-105) e s/ total da nota (informativa, §6).
@@ -42,8 +45,8 @@
 //     reduzido 2029–2032 pelo catálogo; inclui o ICMS-sublimite do Simples) + crédito CHEIO do IBS/CBS por
 //     fora (só os RECUPERAVEL — BR-002: NAO_RECUPERAVEL nunca credita; CONDICIONAL não na v1); e, EM
 //     PARALELO (nunca em else — o IS por fora não pode apagá-lo), vendedor Simples POR DENTRO → preço ×
-//     IBS/CBS do ano × fração embutida (LC 214 art. 41; tabelas do CGSN pendentes → a fração é ENTRADA,
-//     nunca hard-code). 6h (CALC-1): vendedor do Simples (por dentro ou por fora) → também o ICMS do DAS
+//     parcela de IBS/CBS que a empresa recolhe no DAS no ano (6i, D-6i-3: LC 214 art. 47 §9º II; LC 123 art. 23
+//     §§1º-A e 2º — até a 6h era a alíquota cheia × uma fração digitada, que só o chamador antigo ainda manda). 6h (CALC-1): vendedor do Simples (por dentro ou por fora) → também o ICMS do DAS
 //     (LC 123 art. 23) enquanto o ICMS existir = preço × parcela de ICMS (segregada) × fração vigente do ICMS
 //     no ano (ADCT 128: inteira até 2028, 0,9..0,6 de 2029 a 2032, nada em 2033) — 2026 volta a ≡ HOJE.
 //   custo líquido do comprador = total da nota − crédito.
@@ -85,7 +88,7 @@ function margemDe(lucro: Money, base: Money): Rate {
   return Rate.fromScaled(divRound(lucro.minor * RATE_UNIT, base.minor))
 }
 
-/** Espelha `derivarEstrategia` (privada no engine) p/ o caminho keep_price, que não passa pelo formarPreco. */
+/** Espelha `derivarEstrategia` (privada no engine) p/ os caminhos de valor fixado, que não passam pelo formarPreco. */
 function derivarEstrategia(tributos: EspecTributo[]): EstrategiaPreco {
   const temIncluded = tributos.some((t) => t.modo === 'INCLUDED')
   const temOutside = tributos.some((t) => t.modo === 'OUTSIDE')
@@ -104,7 +107,10 @@ interface BaseFormacao {
 }
 
 /** keep_margin_percent / keep_unit_profit: preço pelo divisor do engine (uma divisão exata por grandeza). */
-function precoPeloDivisor(e: EntradaPrecificarOperacao, objetivo: Exclude<Objetivo, 'keep_price'>): BaseFormacao {
+function precoPeloDivisor(
+  e: EntradaPrecificarOperacao,
+  objetivo: Exclude<Objetivo, 'keep_price' | 'keep_invoice_total'>,
+): BaseFormacao {
   const { custoLiquido, matriz, tributos } = e
   const comum = {
     comissaoRate: matriz.comissao,
@@ -183,6 +189,62 @@ function precoFixado(e: EntradaPrecificarOperacao): BaseFormacao {
 }
 
 /**
+ * 6i (D-6i-1) — keep_invoice_total: o TOTAL DA NOTA é o fixo, e o preço econômico é o que resta dele depois dos
+ * tributos por fora. Vale em toda coluna: sem tributo por fora (comércio e serviço hoje, Simples por dentro), o preço
+ * é o próprio total; no industrial de hoje, o IPI e o ICMS-ST também saem de dentro.
+ *
+ * Cada tributo por fora é T = efetiva × P − K ÷ 10³⁰ (bases legais da 6f; K só com exclusão por valor), e
+ * total = P + Σ T, logo P exato = (total + Σ K) ÷ (1 + Σ efetivas). Cada grandeza é UMA divisão a partir do P exato
+ * (G02) — e o preço econômico NÃO é o arredondamento dele: é o total menos os tributos por fora JÁ arredondados. Assim
+ * "preço + IBS + CBS" dá o total fechado no centavo (D-6h-4), e quem absorve o centavo é o preço (a diferença para o P
+ * exato arredondado é a soma dos erros de arredondamento dos tributos: 1 ou 2 centavos no limite).
+ * Prejuízo não é erro: aparece no lucro, como no keep_price.
+ */
+function totalFixado(e: EntradaPrecificarOperacao): BaseFormacao {
+  const { precoHoje: totalNota, tributos, custoLiquido } = e
+  if (!totalNota) throw new PrecificacaoOperacaoInvalida('OBJETIVO_SEM_PARAMETRO', 'keep_invoice_total exige o total da nota (precoHoje)')
+  if (totalNota.minor <= BigInt(0)) throw new PrecificacaoOperacaoInvalida('PRECO_INVALIDO', 'keep_invoice_total exige total da nota > 0')
+  const { efetivas, excluidos, valores, constantes, somados } = resolverBases(tributos) // PrecoInvalido propaga
+  const somaPorFora = (valoresPorTributo: bigint[]): bigint =>
+    tributos.reduce((acc, t, i) => (t.modo === 'OUTSIDE' ? acc + valoresPorTributo[i] : acc), BigInt(0))
+  // preço exato = num ÷ denom, em centavos: num em centavos × 10³⁰, denom em escala 30
+  const num = totalNota.minor * UNIDADE_30 + somaPorFora(constantes)
+  const denom = UNIDADE_30 + somaPorFora(efetivas)
+  const valoresDosTributos = tributos.map((t, i) => {
+    // piso 0 só com exclusão por valor, como no keep_price (total fechado abaixo do ICMS-ST tirado da base)
+    const valor = divRound(efetivas[i] * num - constantes[i] * denom, denom * UNIDADE_30)
+    return Money.fromMinor(valor < BigInt(0) && constantes[i] !== BigInt(0) ? BigInt(0) : valor)
+  })
+  const porFora = sumMoney(valoresDosTributos.filter((_, i) => tributos[i].modo === 'OUTSIDE'))
+  const precoEconomico = totalNota.sub(porFora)
+  if (precoEconomico.minor <= BigInt(0)) {
+    throw new PrecificacaoOperacaoInvalida('PRECO_INVALIDO', 'o total da nota não cobre os tributos por fora')
+  }
+  const semBase: ComponenteTributo[] = tributos.map((t, i) => ({
+    codigo: t.codigo,
+    base: precoEconomico,
+    aliquota: t.aliquota,
+    valor: valoresDosTributos[i],
+    modo: t.modo,
+    recuperabilidade: t.recuperabilidade,
+    ruleVersion: t.ruleVersion,
+  }))
+  const bases = basesParaExibir(precoEconomico, semBase, excluidos, valores, somados)
+  const componentes = semBase.map((c, i) => ({ ...c, base: bases[i] }))
+  const memoria: PassoMemoria[] = [
+    { rotulo: 'Objetivo', valor: 'keep_invoice_total (total da nota fixado; os tributos por fora saem de dentro dele)' },
+    { rotulo: 'Custo econômico', valor: custoLiquido.toDecimalString() },
+    { rotulo: 'Total da nota (fixado)', valor: totalNota.toDecimalString() },
+    ...componentes.flatMap((c, i) => passosDoTributo(
+      tributos[i], c, excluidos[i].map((j) => tributos[j].codigo), somados[i].map((j) => tributos[j].codigo),
+    )),
+    { rotulo: 'Preço econômico (total da nota − tributos por fora)', valor: precoEconomico.toDecimalString() },
+    { rotulo: 'Total da operação', valor: totalNota.toDecimalString() },
+  ]
+  return { estrategia: derivarEstrategia(tributos), precoEconomico, componentes, totalNota, memoria }
+}
+
+/**
  * Forma o preço de UMA coluna (HOJE ou um ano da reforma) para o objetivo pedido e deriva as lentes do §6.
  * `tributos` já vêm com a alíquota do ano resolvida (catálogo + dinâmicas): INCLUDED no divisor, OUTSIDE por cima.
  * Erros: PrecificacaoOperacaoInvalida (OBJETIVO_SEM_PARAMETRO, PRECO_INVALIDO); PrecoInvalido do engine propaga
@@ -190,7 +252,9 @@ function precoFixado(e: EntradaPrecificarOperacao): BaseFormacao {
  */
 export function precificarOperacao(e: EntradaPrecificarOperacao): ColunaPreco {
   const { custoLiquido, matriz, objetivo } = e
-  const base = objetivo === 'keep_price' ? precoFixado(e) : precoPeloDivisor(e, objetivo)
+  const base = objetivo === 'keep_price'
+    ? precoFixado(e)
+    : objetivo === 'keep_invoice_total' ? totalFixado(e) : precoPeloDivisor(e, objetivo)
   return montarColuna(base, custoLiquido, matriz)
 }
 
@@ -250,11 +314,14 @@ export interface ContextoComprador {
   /** obrigatório quando vendedorRegime = 'SIMPLES' (parcela de ICMS da faixa = repartição do DAS,
    *  já SEGREGADA — 0 quando a receita é ST, LC 123 art. 18 §4-A) */
   vendedorSimples?: { modoReforma: SimplesModoReforma; parcelaIcms: Rate }
-  /** lado reforma: IBS+CBS combinada do ano (Calculadora) — usada SÓ no crédito embutido do Simples por dentro;
+  /** 6i (D-6i-3), lado reforma e vendedor do Simples POR DENTRO: a parcela de IBS e CBS no DAS da própria empresa no
+   *  ano, já segregada (LC 214 art. 47 §9º II) — o crédito do cliente é preço econômico × ela. Zero em 2026. */
+  parcelaIbsCbsNoDasAno?: Rate
+  /** lado reforma: IBS+CBS combinada do ano (Calculadora) — só o chamador antigo do crédito embutido a usa (abaixo);
    *  ausente (ex.: 2026 compensável) → sem crédito embutido */
   aliqIbsCbsAno?: Rate
-  /** fração de IBS/CBS creditável em operação com Simples por dentro (CGSN pendente; entrada — spec §3.1) */
-  creditoSimplesPorDentroFrac: Rate
+  /** @deprecated 6i: fração digitada da alíquota cheia (até a 6h). Presente, vale no lugar de `parcelaIbsCbsNoDasAno`. */
+  creditoSimplesPorDentroFrac?: Rate
   /** Crédito do ADQUIRENTE no Lucro Real (§5.5/DP-8, A4): pis+cofins NÃO-CUMULATIVOS somados — fonte única
    *  REAL-LEI-9430, injetada pela camada de run; independe do regime do VENDEDOR (Lei 10.833 art. 3º §1º;
    *  ADI RFB 15/2007). Exigido quando cliente REGULAR com `creditaPisCofins` e a coluna ainda tem PIS/COFINS. */
@@ -344,7 +411,7 @@ function avisarSaidaSubstituta(coluna: ColunaPreco, memoria: PassoMemoria[]): vo
 
 /** 6h (CALC-1): crédito do ICMS do DAS (LC 123 art. 23) do comprador regular de vendedor do Simples na REFORMA:
  *  preço econômico × parcela de ICMS (JÁ segregada — 0 na revenda ST) × fração do ICMS vigente no ano, UMA divisão.
- *  É a mesma régua do `dasPorFora` (ADCT 128): inteira até 2028, 0,9..0,6 de 2029 a 2032, nada em 2033. */
+ *  É a mesma régua do `dasDoAno` (ADCT 128): inteira até 2028, 0,9..0,6 de 2029 a 2032, nada em 2033. */
 function creditoIcmsDoDasNaReforma(coluna: ColunaPreco, ctx: ContextoComprador, memoria: PassoMemoria[]): Money {
   const simples = exigirSimples(ctx)
   const fracao = ctx.fracaoIcmsVigenteAno ?? Rate.fromScaled(RATE_UNIT)
@@ -367,6 +434,33 @@ function avisarCondicionalNaoCreditado(coluna: ColunaPreco, memoria: PassoMemori
   if (coluna.tributosPorFora.some((c) => c.recuperabilidade === 'CONDICIONAL')) {
     memoria.push({ rotulo: 'Regra', valor: 'IPI por fora não creditado ao comprador (v1 — cliente industrial creditaria; S4)' })
   }
+}
+
+/**
+ * O crédito de IBS/CBS de quem compra de um vendedor do Simples POR DENTRO (nada por fora a creditar): o que a empresa
+ * recolhe no DAS = preço econômico × parcela de IBS/CBS do DAS no ano (6i, D-6i-3: LC 214 art. 47 §9º II; LC 123
+ * art. 23 §§1º-A e 2º). `undefined` = não é o caso desta coluna (outro regime, por fora, hoje ou 2026).
+ * Chamador antigo (`creditoSimplesPorDentroFrac` presente): IBS/CBS do ano × a fração digitada, como até a 6h.
+ */
+function creditoEmbutidoNoDas(coluna: ColunaPreco, ctx: ContextoComprador, memoria: PassoMemoria[]): Money | undefined {
+  if (ctx.vendedorRegime !== 'SIMPLES' || exigirSimples(ctx).modoReforma !== 'por_dentro') return undefined
+  if (ctx.creditoSimplesPorDentroFrac) {
+    if (ctx.aliqIbsCbsAno === undefined) return undefined
+    memoria.push(
+      { rotulo: 'Regra', valor: 'vendedor Simples por dentro: crédito limitado à fração embutida = preço econômico × IBS/CBS do ano × fração (LC 214 art. 41; tabelas do CGSN pendentes — fração é entrada)' },
+      { rotulo: 'IBS/CBS do ano', valor: rateParaTexto(ctx.aliqIbsCbsAno) },
+      { rotulo: 'Fração creditável (Simples por dentro)', valor: rateParaTexto(ctx.creditoSimplesPorDentroFrac) },
+    )
+    return coluna.precoEconomico.applyRate(ctx.aliqIbsCbsAno).applyRate(ctx.creditoSimplesPorDentroFrac)
+  }
+  if (!ctx.parcelaIbsCbsNoDasAno) return undefined
+  const credito = coluna.precoEconomico.applyRate(ctx.parcelaIbsCbsNoDasAno)
+  memoria.push(
+    { rotulo: 'Regra', valor: 'vendedor Simples por dentro: o cliente credita o IBS/CBS que a empresa recolhe no DAS = preço econômico × parcela de IBS/CBS do DAS no ano (LC 214 art. 47 §9º II; LC 123 art. 23 §1º-A)' },
+    { rotulo: 'Parcela de IBS/CBS no DAS', valor: rateParaTexto(ctx.parcelaIbsCbsNoDasAno) },
+    { rotulo: 'Crédito IBS/CBS (DAS)', valor: credito.toDecimalString() },
+  )
+  return credito
 }
 
 function creditoDoComprador(coluna: ColunaPreco, cliente: Cliente, ctx: ContextoComprador, memoria: PassoMemoria[]): Money {
@@ -453,22 +547,10 @@ function creditoDoComprador(coluna: ColunaPreco, cliente: Cliente, ctx: Contexto
     avisarCondicionalNaoCreditado(coluna, memoria)
     credito = credito.add(sumMoney(recuperaveis.map((c) => c.valor)))
   }
-  // alíquota do ano SÓ quando há crédito embutido a aplicar (vendedor Simples por dentro); undefined = não há
-  const aliqEmbutida = ctx.vendedorRegime === 'SIMPLES'
-    && ctx.aliqIbsCbsAno !== undefined
-    && exigirSimples(ctx).modoReforma === 'por_dentro'
-    ? ctx.aliqIbsCbsAno
-    : undefined
-  if (aliqEmbutida) {
-    memoria.push(
-      { rotulo: 'Regra', valor: 'vendedor Simples por dentro: crédito limitado à fração embutida = preço econômico × IBS/CBS do ano × fração (LC 214 art. 41; tabelas do CGSN pendentes — fração é entrada)' },
-      { rotulo: 'IBS/CBS do ano', valor: rateParaTexto(aliqEmbutida) },
-      { rotulo: 'Fração creditável (Simples por dentro)', valor: rateParaTexto(ctx.creditoSimplesPorDentroFrac) },
-    )
-    credito = credito.add(coluna.precoEconomico.applyRate(aliqEmbutida).applyRate(ctx.creditoSimplesPorDentroFrac))
-  }
+  const embutido = creditoEmbutidoNoDas(coluna, ctx, memoria)
+  if (embutido) credito = credito.add(embutido)
   // mesma condição do encadeamento anterior: só quando NENHUM dos ramos entrou e nada foi creditado
-  if (coluna.tributosPorFora.length === 0 && !aliqEmbutida && credito.eq(Money.zero()) && !cliente.creditaPisCofins && !ctx.saidaSubstituta) {
+  if (coluna.tributosPorFora.length === 0 && !embutido && credito.eq(Money.zero()) && !cliente.creditaPisCofins && !ctx.saidaSubstituta) {
     memoria.push({ rotulo: 'Regra', valor: 'sem tributo creditável nesta coluna → sem crédito' })
   }
   // A4: idem ao lado hoje — só enquanto PIS/COFINS vigente na coluna (2026); de 2027 em diante = 0

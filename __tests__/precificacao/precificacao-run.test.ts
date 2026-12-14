@@ -120,7 +120,8 @@ describe('mapearCasoParaMotor', () => {
     expect(caso.matriz.rateioFixas.scaled).toBe(r('0.08').scaled)
     expect(caso.matriz.margemAlvo.scaled).toBe(r('0.2').scaled)
     expect(caso.icmsSaida.scaled).toBe(r('0.18').scaled)
-    expect(caso.creditoSimplesPorDentroFrac.scaled).toBe(r('1').scaled)
+    // 6i (D-6i-4): a fração do caso não vai mais ao motor — o crédito do Simples por dentro sai do DAS
+    expect(caso.creditoSimplesPorDentroFrac).toBeUndefined()
     expect(caso.repasseFornecedorFrac.scaled).toBe(r('1').scaled)
     expect(caso.precoHoje).toBeUndefined()
     expect(caso.lucroAlvo).toBeUndefined()

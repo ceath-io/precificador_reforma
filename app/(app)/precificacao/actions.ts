@@ -84,7 +84,7 @@ async function calcularERegistrar(
   const casoMotor = mapearCasoParaMotor(casoRow)
   const componentesMotor = mapearComponentes(carregado.componentes)
 
-  const prov = await deps.carregarProvedores(casoMotor, casoRow)
+  const prov = await deps.carregarProvedores(casoMotor, casoRow, componentesMotor)
   const res = await calcularColunas(casoMotor, componentesMotor, prov)
   const dto = colunasParaDTO(res)
 

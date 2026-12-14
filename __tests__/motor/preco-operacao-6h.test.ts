@@ -211,7 +211,9 @@ describe('gabarito independente: todo cenário, toda coluna, da linha do banco a
   }
 
   it('versão do motor', () => {
-    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6h')
+    // 6i: esta suíte segue provando as regras da 6h sob o motor atual; os dois cenários do Simples por dentro foram
+    // regerados com o crédito pelo DAS (emenda 6i)
+    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6i')
   })
 
   it('invariantes em todos os cenários: total = preço + Σ por fora (D-6h-4) e 2026 ≡ hoje (agora também no comprador do Simples)', async () => {
@@ -246,10 +248,11 @@ describe('provas da revisão adversarial (eram test.failing na 6g e agora passam
     expect(colunaMotor(res, 2030).comprador.memoria.find((p) => p.rotulo === 'Fração vigente do ICMS no ano')?.valor).toBe('0.8')
   })
 
-  it('CALC-1 por dentro (fração 10%): 2027 credita 4,23 e o custo do comprador é 128,77', async () => {
+  // 6i: com a fração digitada de 10% eram 4,23 (3,00 de ICMS + 1,23); agora o IBS/CBS é o que está no DAS: 1,39
+  it('CALC-1 por dentro: 2027 credita 4,39 (ICMS do DAS 3,00 + IBS/CBS do DAS 1,39) e o custo do comprador é 128,61', async () => {
     const { res } = await cenario('calc1-por-dentro')
-    expect(colunaMotor(res, 2027).comprador.creditoComprador.toDecimalString()).toBe('4.23')
-    expect(colunaMotor(res, 2027).comprador.custoCompradorLiquido.toDecimalString()).toBe('128.77')
+    expect(colunaMotor(res, 2027).comprador.creditoComprador.toDecimalString()).toBe('4.39')
+    expect(colunaMotor(res, 2027).comprador.custoCompradorLiquido.toDecimalString()).toBe('128.61')
   })
 
   it('CALC-2: com o regime da venda informado, o insumo isento não zera o ICMS do industrial (405,10; preço 2.250,58)', async () => {

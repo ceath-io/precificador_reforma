@@ -892,6 +892,12 @@ function fraseDoObjetivo(objetivo: string, cHoje: ColunaDTO, cFinal: ColunaDTO):
         `nota — o que o seu cliente paga — ${totalComVariacao} até ${ANO_ANCORA_FINAL}, porque os tributos ` +
         `somam por fora do seu preço. O seu lucro ${lucro} por unidade.`
       )
+    case 'keep_invoice_total':
+      // 6i: aqui o fixo é o que o cliente paga; IBS e CBS saem de dentro, e o que muda é o que sobra
+      return (
+        `Mantendo o total da nota em ${fmtBRL(cHoje.preco.totalNota)} — o que o seu cliente paga —, o seu lucro ` +
+        `${lucro} por unidade até ${ANO_ANCORA_FINAL}: o IBS e a CBS saem de dentro desse valor.`
+      )
     case 'keep_unit_profit':
       return (
         `Para manter o seu lucro de ${fmtBRL(cHoje.preco.lucroUnitario)} por unidade, o total da nota ` +

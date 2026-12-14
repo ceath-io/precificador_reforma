@@ -161,7 +161,8 @@ describe('constantes e datas do catálogo (§8)', () => {
     // 6f/6g: o NÚMERO muda com a mesma entrada (bases legais; depois crédito do Real, ISS da compra e ICMS-ST).
     // 6h: emenda da revisão adversarial — campos novos (regime da venda, crédito por tributo) e correções que mudam
     // o número com a mesma entrada (total da nota = soma dos arredondados, ICMS do DAS do comprador na reforma…).
-    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6h')
+    // 6i (CEATH): o total da nota fixo e o crédito do Simples por dentro pelo DAS (o número muda com a mesma entrada).
+    expect(ENGINE_VERSION_PRECO_OPERACAO).toBe('preco-operacao-6i')
     expect(DATA_HOJE_CATALOGO).toBe('2026-06-01')
     expect(dataDoAno(2026)).toBe(DATA_HOJE_CATALOGO)
     expect(dataDoAno(2033)).toBe('2033-06-01')
@@ -315,9 +316,9 @@ describe('AC-103 — Simples Anexo I (faixa 4: DAS efetivo 8,45%)', () => {
       expect(c.preco.lucroUnitario.toDecimalString()).toBe(res.hoje.preco.lucroUnitario.toDecimalString())
       expect(c.preco.tributosPorFora).toEqual([]) // IBS/CBS removidos (ficam no DAS)
       expect(valorTributo(c.preco.tributosNoPreco, 'DAS')).toBe('149.43')
-      expect(c.avisos).toContain('Simples por dentro: o DAS segue o mesmo e não há IBS/CBS por fora; o preço só muda com o custo; o cliente B2B credita a fração')
+      expect(c.avisos).toContain('Simples por dentro: não há IBS/CBS por fora, os dois ficam no DAS; o cliente B2B credita o IBS/CBS que está no DAS')
     }
-    expect(res.avisos).toContain('Simples por dentro: o DAS segue o mesmo e não há IBS/CBS por fora; o preço só muda com o custo; o cliente B2B credita a fração')
+    expect(res.avisos).toContain('Simples por dentro: não há IBS/CBS por fora, os dois ficam no DAS; o cliente B2B credita o IBS/CBS que está no DAS')
     expect(new Set(res.avisos).size).toBe(res.avisos.length) // união sem duplicatas
   })
 
@@ -411,7 +412,7 @@ describe('A6 — segregação de receitas do Simples (LC 123 art. 18 §4-A): st/
     expect(res.hoje.preco.precoEconomico.toDecimalString()).toBe('1728.32') // < 1.768,35 do DAS cheio (AC-103)
     // parcela de ICMS segue no DAS (monofásico só segrega PIS/COFINS): comprador credita 1.728,32 × 0,0283075
     expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('48.92')
-    expect(res.avisos).toContain('receita segregada: monofásico — parcela de PIS/COFINS fora do DAS')
+    expect(res.avisos).toContainEqual(expect.stringContaining('receita segregada: monofásico — parcela de PIS/COFINS fora do DAS até 2026'))
   })
 
   it('st HOJE: DAS segregado 0,0845 − ICMS 0,0283075 = 0,0561925 e comprador de venda ST credita 0', async () => {
@@ -422,7 +423,7 @@ describe('A6 — segregação de receitas do Simples (LC 123 art. 18 §4-A): st/
       { codigo: 'DAS', aliquota: '0.0561925', modo: 'INCLUDED', ruleVersion: 'PRECIFICACAO-TRIBUTOS-COMERCIO-SIMPLES@1' },
     ])
     expect(res.hoje.comprador.creditoComprador.toDecimalString()).toBe('0.00') // parcela ICMS segregada = 0
-    expect(res.avisos).toContain('receita segregada: ST — parcela de ICMS fora do DAS')
+    expect(res.avisos).toContainEqual(expect.stringContaining('receita segregada: ST — parcela de ICMS fora do DAS'))
   })
 
   it('st POR FORA 2030: dasPorFora parte do DAS já segregado (0,0561925 − PIS/COFINS 0,0130975 = 0,043095) — a parcela de ICMS nunca sai 2×', async () => {
@@ -780,42 +781,44 @@ describe('AC-204 — Imposto Seletivo 8% (2027+ por fora, não creditável, base
   })
 })
 
-describe('AC-203 — Simples Anexo II (faixa 4: DAS efetivo 8,95%; parcela IPI 0,0067125 sai do DAS em 2027)', () => {
-  it('por FORA: 2026 = DAS cheio (0,0895 — IPI ainda no DAS); 2027 = DAS − (PIS+COFINS+IPI) = 0,0702575', async () => {
+// 6i (D-6i-5): de 2027 em diante a indústria do Simples é tributada pelo Anexo I (LC 123 art. 18 §4º I e §5º, red. LC 214)
+// — 8,45% no lugar de 8,95%. Os números de 2027+ foram refeitos à mão a partir da tabela do Anexo I; hoje e 2026 não mudam.
+describe('AC-203 — Simples Anexo II (faixa 4: DAS efetivo 8,95% até 2026; Anexo I, 8,45%, de 2027 em diante)', () => {
+  it('por FORA: 2026 = DAS cheio do Anexo II (0,0895); 2027 = DAS do Anexo I − (PIS+COFINS) = 0,0714025', async () => {
     const res = await calcularColunas(casoSimplesII('por_fora'), [INSUMO_AC201], PROV_IND_SIMPLES, [2026, 2027])
     expect(colunaDoAno(res, 2026).regras.find((x) => x.codigo === 'DAS')?.aliquota).toBe('0.0895')
     const c27 = colunaDoAno(res, 2027)
-    expect(c27.regras.find((x) => x.codigo === 'DAS')?.aliquota).toBe('0.0702575')
+    expect(c27.regras.find((x) => x.codigo === 'DAS')?.aliquota).toBe('0.0714025')
     // custo 2027: base 1.100 − (16,50 + 76 + 100) = 907,50 + IBS/CBS creditado pleno (por fora, §4.2)
     expect(c27.custo.custoLiquido.toDecimalString()).toBe('907.50')
     expect(valorTributo(c27.preco.tributosPorFora, 'IBS')).toBe('1.57')
-    expect(valorTributo(c27.preco.tributosPorFora, 'CBS')).toBe('14.09')
-    expect(c27.preco.precoEconomico.toDecimalString()).toBe('1565.35')
-    expect(c27.preco.totalNota.toDecimalString()).toBe('1581.01') // 6h (CALC-7): 1.565,35 + 1,57 + 14,09
+    expect(valorTributo(c27.preco.tributosPorFora, 'CBS')).toBe('14.12')
+    expect(c27.preco.precoEconomico.toDecimalString()).toBe('1568.45')
+    expect(c27.preco.totalNota.toDecimalString()).toBe('1584.14') // 6h (CALC-7): 1.568,45 + 1,57 + 14,12
   })
 
-  it('por FORA 2030: ICMS gradual — DAS = 0,0702575 − 0,02864×0,2 = 0,0645295 (IPI já saiu inteiro: corte seco)', async () => {
+  it('por FORA 2030: ICMS gradual — DAS = 0,0714025 − 0,0283075×0,2 = 0,065741', async () => {
     const res = await calcularColunas(casoSimplesII('por_fora'), [INSUMO_AC201], PROV_IND_SIMPLES, [2030])
-    expect(colunaDoAno(res, 2030).regras.find((x) => x.codigo === 'DAS')?.aliquota).toBe('0.0645295')
+    expect(colunaDoAno(res, 2030).regras.find((x) => x.codigo === 'DAS')?.aliquota).toBe('0.065741')
   })
 
-  it('por FORA 2033: DAS = 0,0895 − 0,0192425 − 0,02864 = 0,0416175 + IBS/CBS por fora + crédito pleno na compra', async () => {
+  it('por FORA 2033: DAS = 0,0845 − 0,0130975 − 0,0283075 = 0,043095 + IBS/CBS por fora + crédito pleno na compra', async () => {
     const res = await calcularColunas(casoSimplesII('por_fora'), [INSUMO_AC201], PROV_IND_SIMPLES, [2033])
     const c = colunaDoAno(res, 2033)
     expect(c.regras).toEqual([
-      { codigo: 'DAS', aliquota: '0.0416175', modo: 'INCLUDED', ruleVersion: 'PRECIFICACAO-TRIBUTOS-INDUSTRIA-SIMPLES@7' },
+      { codigo: 'DAS', aliquota: '0.043095', modo: 'INCLUDED', ruleVersion: 'PRECIFICACAO-TRIBUTOS-INDUSTRIA-SIMPLES@7' },
       { codigo: 'IBS', aliquota: '0.177', modo: 'OUTSIDE', ruleVersion: 'PRECIFICACAO-TRIBUTOS-INDUSTRIA-SIMPLES@7' },
       { codigo: 'CBS', aliquota: '0.088', modo: 'OUTSIDE', ruleVersion: 'PRECIFICACAO-TRIBUTOS-INDUSTRIA-SIMPLES@7' },
     ])
     expect(c.custo.custoLiquido.toDecimalString()).toBe('727.50') // crédito IBS/CBS pleno (192,79) na compra
-    expect(c.preco.precoEconomico.toDecimalString()).toBe('1195.79')
-    expect(valorTributo(c.preco.tributosPorFora, 'IBS')).toBe('211.66')
-    expect(valorTributo(c.preco.tributosPorFora, 'CBS')).toBe('105.23')
-    expect(c.preco.totalNota.toDecimalString()).toBe('1512.68')
-    expect(c.comprador.creditoComprador.toDecimalString()).toBe('316.89') // Σ IBS+CBS por fora
+    expect(c.preco.precoEconomico.toDecimalString()).toBe('1198.70')
+    expect(valorTributo(c.preco.tributosPorFora, 'IBS')).toBe('212.17')
+    expect(valorTributo(c.preco.tributosPorFora, 'CBS')).toBe('105.49')
+    expect(c.preco.totalNota.toDecimalString()).toBe('1516.36')
+    expect(c.comprador.creditoComprador.toDecimalString()).toBe('317.66') // Σ IBS+CBS por fora
   })
 
-  it('por DENTRO (DP-5, regressão): colunas ≡ hoje + aviso — compra de fornecedor Simples isola o efeito do preço', async () => {
+  it('por DENTRO: hoje pelo Anexo II e 2027+ pelo Anexo I (1.100 ÷ (1 − 0,35 − 0,0845)), sem por fora + aviso — compra de fornecedor Simples isola o efeito do preço', async () => {
     // custo reform-neutro (nada sai da base, sem IBS/CBS por fora, crédito 0) — mesmo desenho do AC-103
     const compra = insumo({ descricao: 'Insumo de fornecedor Simples', fornecedorRegime: 'SIMPLES_POR_DENTRO', tributos: { icms: m('50.00') } })
     const res = await calcularColunas(casoSimplesII('por_dentro'), [compra], PROV_IND_SIMPLES, [2027, 2033])
@@ -823,11 +826,11 @@ describe('AC-203 — Simples Anexo II (faixa 4: DAS efetivo 8,95%; parcela IPI 0
     expect(valorTributo(res.hoje.preco.tributosNoPreco, 'DAS')).toBe('175.65')
     for (const ano of [2027, 2033]) {
       const c = colunaDoAno(res, ano)
-      expect(c.preco.precoEconomico.toDecimalString()).toBe('1962.53')
-      expect(c.preco.totalNota.toDecimalString()).toBe('1962.53')
+      expect(c.preco.precoEconomico.toDecimalString()).toBe('1945.18')
+      expect(c.preco.totalNota.toDecimalString()).toBe('1945.18')
       expect(c.preco.tributosPorFora).toEqual([]) // IBS/CBS removidos (ficam no DAS); IS 0 filtrado
-      expect(c.preco.lucroUnitario.toDecimalString()).toBe(res.hoje.preco.lucroUnitario.toDecimalString())
-      expect(c.avisos).toContain('Simples por dentro: o DAS segue o mesmo e não há IBS/CBS por fora; o preço só muda com o custo; o cliente B2B credita a fração')
+      expect(c.preco.lucroUnitario.toDecimalString()).toBe('389.04') // a mesma margem de 20%, sobre o preço menor
+      expect(c.avisos).toContain('Simples por dentro: não há IBS/CBS por fora, os dois ficam no DAS; o cliente B2B credita o IBS/CBS que está no DAS')
     }
   })
 })
@@ -872,7 +875,7 @@ describe('§13.3 — Simples POR DENTRO industrial com IS: o IS SOBREVIVE ao fil
     for (const ano of [2027, 2033]) {
       const c = colunaDoAno(res, ano)
       expect(c.preco.tributosPorFora.map((t) => t.codigo)).toEqual(['IS']) // IBS/CBS fora (no DAS); IS fica
-      expect(c.avisos).toContain('Simples por dentro: o DAS segue o mesmo e não há IBS/CBS por fora; o preço só muda com o custo; o cliente B2B credita a fração')
+      expect(c.avisos).toContain('Simples por dentro: não há IBS/CBS por fora, os dois ficam no DAS; o cliente B2B credita o IBS/CBS que está no DAS')
       expect(c.avisos).toContain('IS: base simplificada — não composto na base do IBS/CBS (v1)')
     }
   })
@@ -1075,7 +1078,7 @@ describe('§14.3 — Anexo IV: aviso ESTRUTURAL do CPP em todas as colunas + DP-
       expect(c.preco.totalNota.toDecimalString()).toBe('523.71')
       expect(c.preco.tributosPorFora).toEqual([]) // IBS/CBS ficam no DAS; IS 0 filtrado
       expect(c.avisos).toContain(AVISO_IV)
-      expect(c.avisos).toContain('Simples por dentro: o DAS segue o mesmo e não há IBS/CBS por fora; o preço só muda com o custo; o cliente B2B credita a fração')
+      expect(c.avisos).toContain('Simples por dentro: não há IBS/CBS por fora, os dois ficam no DAS; o cliente B2B credita o IBS/CBS que está no DAS')
     }
     expect(res.avisos).toContain(AVISO_IV)
   })
@@ -1203,8 +1206,8 @@ describe('§14.2 — regime do item da COMPRA não contamina o tributo da RECEIT
       )
       expect(res.hoje.regras.find((x) => x.codigo === 'DAS')?.aliquota).toBe('0.09972') // não segregado
       expect(colunaDoAno(res, 2027).regras.find((x) => x.codigo === 'DAS')?.aliquota).toBe('0.08316648') // só PIS/COFINS
-      expect(res.avisos).not.toContain('receita segregada: monofásico — parcela de PIS/COFINS fora do DAS')
-      expect(res.avisos).not.toContain('receita segregada: ST — parcela de ICMS fora do DAS')
+      expect(res.avisos).not.toContainEqual(expect.stringContaining('receita segregada: monofásico — parcela de PIS/COFINS fora do DAS até 2026'))
+      expect(res.avisos).not.toContainEqual(expect.stringContaining('receita segregada: ST — parcela de ICMS fora do DAS'))
       expect(res.avisos).toContain(AVISO_IGNORADO)
     }
   })
@@ -1219,7 +1222,7 @@ describe('§14.2 — regime do item da COMPRA não contamina o tributo da RECEIT
       casoSimples('por_dentro'), [comp({ regimeItem: 'st', tributos: { icms: m('180.00'), icmsSt: m('50.00') } })], PROV_SIMPLES, [],
     )
     expect(st.hoje.regras.find((x) => x.codigo === 'DAS')?.aliquota).toBe('0.0561925') // segregado (A6)
-    expect(st.avisos).toContain('receita segregada: ST — parcela de ICMS fora do DAS')
+    expect(st.avisos).toContainEqual(expect.stringContaining('receita segregada: ST — parcela de ICMS fora do DAS'))
   })
 })
 
@@ -1228,14 +1231,14 @@ describe('§13.3/§14.3 — o IS por fora NÃO apaga o crédito embutido do Simp
   // fora. Com o ramo em `else if`, `tributosPorFora.length > 0` vencia, somava 0 recuperável (IS nunca
   // credita) e o crédito embutido do comprador B2B NUNCA era aplicado. Dourados do motor: com IS e sem IS o
   // crédito é o MESMO (só a nota muda, porque o comprador paga o Seletivo).
-  it('INDÚSTRIA Simples por dentro com IS 8%: crédito idêntico ao caso sem IS (63,06 em 2027; 435,11 em 2033)', async () => {
+  it('INDÚSTRIA Simples por dentro com IS 8%: crédito idêntico ao caso sem IS (61,97 em 2027; 431,26 em 2033)', async () => {
     const comIs = await calcularColunas(
       { ...casoSimplesII('por_dentro'), isRate: r('0.08') }, [INSUMO_AC201], PROV_IND_SIMPLES, [2027, 2033],
     )
     const semIs = await calcularColunas(casoSimplesII('por_dentro'), [INSUMO_AC201], PROV_IND_SIMPLES, [2027, 2033])
-    // 6h (CALC-1, LC 123 art. 23): 2027 = 16,32 da fração embutida + 46,74 do ICMS do DAS (1.632,07 × parcela de
-    // ICMS 0,02864 × fração vigente 1); em 2033 o ICMS acabou e fica só a fração embutida
-    for (const [ano, credito] of [[2027, '63.06'], [2033, '435.11']] as const) {
+    // 6h (CALC-1, LC 123 art. 23): 2027 = 16,18 da fração embutida + 45,79 do ICMS do DAS (1.617,65 × parcela de
+    // ICMS 0,0283075 do Anexo I × fração vigente 1); em 2033 o ICMS acabou e fica só a fração embutida
+    for (const [ano, credito] of [[2027, '61.97'], [2033, '431.26']] as const) {
       const c = colunaDoAno(comIs, ano)
       expect(c.preco.tributosPorFora.map((t) => t.codigo)).toEqual(['IS']) // IBS/CBS ficam no DAS; o IS não
       expect(c.comprador.creditoComprador.toDecimalString()).toBe(credito)
@@ -1244,11 +1247,11 @@ describe('§13.3/§14.3 — o IS por fora NÃO apaga o crédito embutido do Simp
       expect(c.comprador.memoria.map((p) => p.valor).join(' ')).toContain('LC 214 art. 41')
     }
     // o IS entra na NOTA (o comprador paga o Seletivo). 6h (D-6h-4/CALC-7): o total é o preço + o IS JÁ arredondado
-    // — 1.632,08 + 130,57 = 1.762,65; a divisão própria do total da 6g dava 1.762,64 e a conta não fechava
-    expect(colunaDoAno(comIs, 2027).preco.precoEconomico.toDecimalString()).toBe('1632.08')
-    expect(valorTributo(colunaDoAno(comIs, 2027).preco.tributosPorFora, 'IS')).toBe('130.57')
-    expect(colunaDoAno(comIs, 2027).preco.totalNota.toDecimalString()).toBe('1762.65')
-    expect(colunaDoAno(comIs, 2027).comprador.custoCompradorLiquido.toDecimalString()).toBe('1699.59') // 1.762,65 − 63,06
+    // — 1.617,65 + 129,41 = 1.747,06
+    expect(colunaDoAno(comIs, 2027).preco.precoEconomico.toDecimalString()).toBe('1617.65')
+    expect(valorTributo(colunaDoAno(comIs, 2027).preco.tributosPorFora, 'IS')).toBe('129.41')
+    expect(colunaDoAno(comIs, 2027).preco.totalNota.toDecimalString()).toBe('1747.06')
+    expect(colunaDoAno(comIs, 2027).comprador.custoCompradorLiquido.toDecimalString()).toBe('1685.09') // 1.747,06 − 61,97
   })
 
   it('SERVIÇO Simples por dentro com IS 8%: mesma coisa (5,45 em 2027; 144,47 em 2033)', async () => {

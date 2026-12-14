@@ -44,6 +44,7 @@ export const OBJETIVO_LABEL: Record<Objetivo, string> = {
   keep_margin_percent: 'Manter a margem (%)',
   keep_price: 'Manter o preço',
   keep_unit_profit: 'Manter o lucro unitário (R$)',
+  keep_invoice_total: 'Manter o total da nota',
 }
 
 export const CLIENTE_TIPO_LABEL: Record<ClienteTipo, string> = {

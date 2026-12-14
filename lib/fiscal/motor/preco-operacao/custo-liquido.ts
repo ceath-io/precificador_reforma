@@ -37,8 +37,9 @@
 //        2026 ≡ HOJE vale estruturalmente, inclusive sob override. Reforma §4.2: neutra a natureza (intocada).
 //   §4.2 REFORMA: vendedor PRESUMIDO/REAL (viram regime regular) e SIMPLES por fora creditam IBS/CBS cheio sobre
 //        mercadoria/insumo/serviço tomado e `despesa_direta` marcada `comIbsCbs`; SIMPLES por dentro: nenhum
-//        (crédito fica no DAS, LC 214 art. 41). Fornecedor SIMPLES_POR_DENTRO: só a fração embutida
-//        (`creditoSimplesPorDentroFrac`, entrada — CGSN pendente, nunca hard-code).
+//        (crédito fica no DAS, LC 214 art. 41). Fornecedor SIMPLES_POR_DENTRO: só o IBS/CBS que ele recolhe no
+//        DAS (6i, D-6i-2: `parcelaIbsCbsNoDas`, pelo anexo e pela RBT12 dele — LC 214 art. 47 §9º II; sem os dois,
+//        crédito zero, com aviso).
 //   §4.3 IPI zerado de 2027 e ICMS-ST inexistente na reforma → saem da base junto com ICMS/PIS/COFINS,
 //        NA MEDIDA DO ANO (§5.3): `pisCofinsIpiSaem` (= !pisCofinsVigente(ano): false em 2026, true de 2027) e
 //        `fracaoIcmsQueSai` (= 1 − fracaoIcmsVigente(ano), ADCT 128: 0 até 2028; 0,1/0,2/0,3/0,4 em 2029-2032;
@@ -69,6 +70,8 @@
 //        valor legal × fração: ICMS = o destacado (o que resta, de 2027 a 2032); PIS/COFINS = pela base legal
 //        (UMA divisão por tributo); IBS/CBS = o pago na compra. `reducaoIbsCbsFrac` reduz a alíquota de IBS/CBS
 //        DA COMPRA (LC 214): IBS/CBS por fora = base × alíquota × (1 − redução), UMA divisão.
+//        6i (D-6i-2, 14-dez-2026): na compra do Simples por dentro o valor legal é o IBS/CBS que o fornecedor recolhe
+//        no DAS — a fração e o "Sim" incidem sobre ele.
 //        D-6h-1: venda isenta de ICMS (`estornaCreditoIcms`) ESTORNA o crédito de ICMS de toda linha (LC 87 art.
 //        21 I), também sob decisão humana.
 //
@@ -98,6 +101,10 @@ export class CustoLiquidoInvalido extends Error {
     this.name = 'CustoLiquidoInvalido'
   }
 }
+
+/** 6i (D-6i-2): um aviso só por caso, quantas forem as linhas — a tela do hub aponta quais são. */
+const AVISO_SIMPLES_SEM_DADOS =
+  'fornecedor do Simples por dentro sem o anexo e o faturamento: o crédito de IBS/CBS dessas compras entrou zero'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -805,6 +812,44 @@ function aplicarFracao(valorLegal: Money, fracao: Rate): Money {
   return fracao.scaled === RATE_UNIT ? valorLegal : valorLegal.applyRate(fracao)
 }
 
+/**
+ * 6i (D-6i-2) — o VALOR LEGAL do crédito na compra de fornecedor do Simples por dentro: o IBS e a CBS que ele recolhe
+ * no DAS sobre esta receita = valor da compra × parcela de IBS/CBS da faixa dele no ano (LC 214 art. 47 §9º II; LC 123
+ * art. 23 §§1º-A e 2º). UMA divisão. Sem o anexo e a RBT12 do fornecedor não há como saber: zero, com aviso — a
+ * alíquota cheia baixaria o custo com um crédito que a nota dele não dá.
+ * Chamador antigo (`creditoSimplesPorDentroFrac` presente): alíquota cheia × a fração digitada, como até a 6h.
+ */
+function creditoNoDasDoFornecedor(
+  c: Componente,
+  p: ParametrosReformaCusto,
+  avisos: string[],
+): { valor: Money; conta: string; regra: string } {
+  const valorDaCompra = c.valorBruto.toDecimalString()
+  if (p.creditoSimplesPorDentroFrac) {
+    return {
+      valor: Money.fromMinor(divRound(c.valorBruto.minor * p.aliqIbsCbs.scaled * p.creditoSimplesPorDentroFrac.scaled, RATE_UNIT * RATE_UNIT)),
+      conta: `${valorDaCompra} × ${rateStr(p.aliqIbsCbs)} × ${rateStr(p.creditoSimplesPorDentroFrac)} (fração embutida, §4.2)`,
+      regra: 'fração embutida (§4.2)',
+    }
+  }
+  const regra = 'o IBS/CBS que ele recolhe no DAS (LC 214 art. 47 §9º II)'
+  if (!c.fornecedorSimples) {
+    // em 2026 o DAS ainda não tem IBS nem CBS: não há crédito a perder, nem o que avisar
+    if (p.pisCofinsIpiSaem && !avisos.includes(AVISO_SIMPLES_SEM_DADOS)) avisos.push(AVISO_SIMPLES_SEM_DADOS)
+    return { valor: Money.zero(), conta: `${valorDaCompra} × 0 (anexo e faturamento do fornecedor não informados)`, regra }
+  }
+  if (!p.parcelaIbsCbsNoDas) {
+    throw new CustoLiquidoInvalido('SIMPLES_DO_FORNECEDOR_AUSENTE', `"${c.descricao}": a compra do Simples por dentro exige parcelaIbsCbsNoDas`)
+  }
+  const { anexo, rbt12 } = c.fornecedorSimples
+  const parcela = p.parcelaIbsCbsNoDas(c.fornecedorSimples)
+  return {
+    valor: c.valorBruto.applyRate(parcela),
+    conta: `${valorDaCompra} × ${rateStr(parcela)} (IBS/CBS no DAS do fornecedor: Anexo ${anexo}${anexo === 'II' ? ', pela tabela do Anexo I desde 2027' : ''}, RBT12 ${rbt12.toDecimalString()})`,
+    regra,
+  }
+}
+
 /** Linha com IBS/CBS na reforma (§4.2/§4.4): base econômica desonerada, IBS/CBS por fora, crédito ×
  *  elegibilidade + créditos VELHOS remanescentes do ano (A1 — só linhas com crédito potencial hoje). */
 function linhaComIbsCbs(
@@ -830,27 +875,28 @@ function linhaComIbsCbs(
     : { creditos: [] as CreditoComponente[], override: false })
 
   if (c.fornecedorRegime === 'SIMPLES_POR_DENTRO') {
-    // Fornecedor Simples por dentro: nada sai da base, não há IBS/CBS por fora; crédito = fração embutida (§4.2)
+    // Fornecedor Simples por dentro: nada sai da base, não há IBS/CBS por fora; crédito = o que ele recolhe no DAS
     const base = c.valorBruto
     memoria.push(`fornecedor SIMPLES por dentro: nada sai da base → base econômica = valor bruto ${base.toDecimalString()} (§4.4)`)
     memoria.push(`custo bruto = ${base.toDecimalString()} (IBS/CBS embutido no DAS do fornecedor, sem destaque por fora — §4.2)`)
     if (c.reducaoIbsCbsFrac != null && c.reducaoIbsCbsFrac.scaled > BigInt(0)) {
       // 6h: a redução da emenda é a do IBS/CBS POR FORA da compra — o fornecedor do Simples por dentro não o destaca
-      memoria.push(`redução ${pctStr(c.reducaoIbsCbsFrac)} da alíquota de IBS/CBS da compra não se aplica: o fornecedor do Simples por dentro não destaca IBS/CBS por fora (o crédito é a fração embutida)`)
+      memoria.push(`redução ${pctStr(c.reducaoIbsCbsFrac)} da alíquota de IBS/CBS da compra não se aplica: o fornecedor do Simples por dentro não destaca IBS/CBS por fora (o crédito é ${p.creditoSimplesPorDentroFrac ? 'a fração embutida' : 'o que ele recolhe no DAS'})`)
     }
     let credito = Money.zero()
+    let regraDoCredito = ''
     if (eleg.elegivel) {
-      // UMA divisão exata: valorBruto × aliq × fração (escala 20) ÷ 1e20
-      const embutido = Money.fromMinor(divRound(base.minor * p.aliqIbsCbs.scaled * p.creditoSimplesPorDentroFrac.scaled, RATE_UNIT * RATE_UNIT))
+      const embutido = creditoNoDasDoFornecedor(c, p, avisos)
       // 6h: a fração da decisão humana incide sobre o crédito embutido (o valor legal desta compra)
-      credito = aplicarFracao(embutido, eleg.fracao)
+      credito = aplicarFracao(embutido.valor, eleg.fracao)
+      regraDoCredito = embutido.regra
       memoria.push(
-        `crédito IBSCBS = ${base.toDecimalString()} × ${aliq} × ${rateStr(p.creditoSimplesPorDentroFrac)} (fração embutida, §4.2)${eleg.fracao.scaled === RATE_UNIT ? '' : ` = ${embutido.toDecimalString()} × ${pctStr(eleg.fracao)}`} = ${credito.toDecimalString()} — ${eleg.regra}`,
+        `crédito IBSCBS = ${embutido.conta}${eleg.fracao.scaled === RATE_UNIT ? '' : ` = ${embutido.valor.toDecimalString()} × ${pctStr(eleg.fracao)}`} = ${credito.toDecimalString()} — ${eleg.regra}`,
       )
     } else {
       memoria.push(`crédito IBSCBS 0 — ${eleg.regra}`)
     }
-    const creditos = montarCreditos([['IBSCBS', credito, `${eleg.regra}; fornecedor SIMPLES por dentro: fração embutida (§4.2)`]])
+    const creditos = montarCreditos([['IBSCBS', credito, `${eleg.regra}; fornecedor SIMPLES por dentro: ${regraDoCredito}`]])
     const velho = velhos()
     return fecharLinha(c, base, base, [...creditos, ...velho.creditos], eleg.override || velho.override, memoria, avisos)
   }
@@ -984,7 +1030,7 @@ function validarParametrosReforma(p: ParametrosReformaCusto): void {
   if (!ehFracao(p.repasseFornecedorFrac)) {
     throw new CustoLiquidoInvalido('FRACAO_INVALIDA', `repasseFornecedorFrac ${rateStr(p.repasseFornecedorFrac)} fora de 0..1`)
   }
-  if (!ehFracao(p.creditoSimplesPorDentroFrac)) {
+  if (p.creditoSimplesPorDentroFrac && !ehFracao(p.creditoSimplesPorDentroFrac)) {
     throw new CustoLiquidoInvalido('FRACAO_INVALIDA', `creditoSimplesPorDentroFrac ${rateStr(p.creditoSimplesPorDentroFrac)} fora de 0..1`)
   }
   if (!ehFracao(p.fracaoIcmsQueSai)) {
@@ -1025,7 +1071,9 @@ export function custoLiquidoReforma(
     { rotulo: 'Regime do vendedor', valor: simples ? `SIMPLES ${simples.modoReforma}` : `${vendedor.regime} (regular na reforma)` },
     { rotulo: 'Alíquota IBS/CBS (injetada)', valor: rateStr(p.aliqIbsCbs) },
     { rotulo: 'Repasse do fornecedor (DP-2)', valor: rateStr(p.repasseFornecedorFrac) },
-    { rotulo: 'Fração creditável — fornecedor Simples por dentro', valor: rateStr(p.creditoSimplesPorDentroFrac) },
+    ...(p.creditoSimplesPorDentroFrac
+      ? [{ rotulo: 'Fração creditável — fornecedor Simples por dentro', valor: rateStr(p.creditoSimplesPorDentroFrac) }]
+      : []),
     { rotulo: 'Fração do ICMS que sai no ano (ADCT 128)', valor: rateStr(p.fracaoIcmsQueSai) },
     { rotulo: 'PIS/COFINS/IPI saem no ano (§5.3)', valor: p.pisCofinsIpiSaem ? 'sim' : 'não' },
   ]
